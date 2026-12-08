@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/fetch_imagebuilder.sh'
+      - 'scripts/build_openwrt.sh'
+      - 'tests/native-openwrt/build-stack-image.sh'
       - 'tests/native-openwrt/stack-guest.sh'
       - 'tests/native-openwrt/stack-opennds.init'
       - '.github/workflows/native-openwrt.yml'
@@ -61,7 +64,8 @@ jobs:
 
   native-integrated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    # Transfer budget only; guest startup, warm reboot and guard deadlines unchanged.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

@@ -1,3 +1,11 @@
+## Pinned archive transport recovery candidate — 2026-12-08
+
+- MAC PR #15 exact e22a70be58ad9b76e6fe05c9cec07840817a0c66 host and nft run 48106819684 both SUCCESS (123 Python, 11 UI, real kernel tests); native browser still unverified. PR #16 exact 81a6146d8c0d89cf695eefbe558f7249e3a3abe4 host/network 48113304577 SUCCESS, native integrated 48113304414 failed before SDK extraction: curl 28 twice and HTTP/2 error 92, so no new startup diagnostic. Main ARM64 SDK run 48105181389 failed before ImageBuilder verification, 113987201 bytes remaining after five progressing attempts; no BIN. Previously verified stock warm reboot remains distinct from integrated reboot.
+- Follow-up lab/build-only candidate: use identical pinned SHA256 HTTPS resume helper for x86 SDK and x86 ImageBuilder; allow at most ten attempts and stop after five consecutive no-progress attempts; exact Cudy size retained; no checksum, TLS, archive extraction, runtime security or guest readiness deadline relaxation. SDK and integrated workflow outer transport budgets increased, targeted PR build triggers added. Regression fixture covers successful transfer after five progressing interruptions. Exact follow-up CI pending, no claim transport or runtime fixed. No external mirror substituted because matching pinned artifact availability not verified. No production router access or flash authorization.
+- Next: inspect targeted build runs, verify candidate and actual integrated failure categories, keep release gates closed. Do not duplicate active builds. Native MAC browser remains separate qualification.
+
+---
+
 ## Integrated startup diagnosis — 2026-12-08
 
 - Main 4fcd9259f816e84ba51948bd666ce8d4d617fed2 native integrated job 147614872363 failed after actual same-process QEMU warm reboot, early guard, exact five-file rollback, identity and web restoration all passed. Failure was subsequent initial-stack stage, not proof of integrated reboot success. Logs did not identify which of the start/readiness gates failed. Standalone cold/warm jobs cancelled before VM tests. SDK 48105181389 still running at inspection; no retained BIN.
