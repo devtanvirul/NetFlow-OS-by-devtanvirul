@@ -1,3 +1,10 @@
+## Owner-ordered firmware QA — 2026-12-09
+
+- Stage 1 review branch `qa-download-cache`, source 7dce0b89dc31164daed7e996e04ef746a7c31b7d, push run 48144006474/job 147752915549 in progress at latest inspection. Added separate `make download` retry, SDK native mirror/hash rules, actions/cache persistent dl/archive cache, corrupt completed archive repair, source SHA256 manifest and full build log upload. No new gate PASS or artifact claimed. Prior run 48124044464 also in progress. Do not duplicate either.
+- Stage 2 evidence-only review branch `qa-vm-evidence`, source ba804cc3b098f3b434a3db89ea94a2086f1aa0f4. Added separate first/warm/integrated boot serial artifacts even on failure, architecture/QEMU version, grub config, partition before/after, guest cmdline/blkid/mount and QMP/reset evidence. Current lab uses x86_64 guest on x86 runner, TCG and BIOS, so owner conditional ARM64-on-x86 900s and OVMF vars do not apply; retain 240s. No root cause or fix claimed. Stage 2 CI not started pending stage 1; after evidence-based fix require 10 cold plus 10 same-process warm boots, then openNDS lifecycle and full regression. No production contact, release or flash. Final BIN SHA256 not available.
+
+---
+
 ## Firmware checkpoint — 2026-12-09 (off-router)
 
 - Main source before this documentation checkpoint: 4fcd9259f816e84ba51948bd666ce8d4d617fed2. Combined portal/billing already integrated. PR #15 exact head e22a70be58ad9b76e6fe05c9cec07840817a0c66: host run 48106819684 jobs 147638460609 and 147638461368 SUCCESS; native C/staged compile, UI 11 pass/0 fail and real nft isolation, binding, revocation, guard, counters and process-fixture restart evidence observed. Native browser scope for this MAC change remains unqualified; do not merge yet.
