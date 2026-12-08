@@ -27,6 +27,7 @@ echo "$offset" >> "$TRACE"
 case "$MODE:$offset" in
     resume:0) printf abc >> "$output"; exit 28;;
     resume:3) printf def >> "$output"; exit 0;;
+    complete-error:0) printf abcdef >> "$output"; exit 92;;
     corrupt:0) printf abcxyz >> "$output"; exit 0;;
     denied:0) printf abc >> "$output"; exit 28;;
     denied:3) exit 33;;
@@ -39,7 +40,7 @@ esac
 
 
 class DownloadTest(unittest.TestCase):
-    def run_fixture(self, mode, existing=None, partial=None):
+    def run_fixture(self, mode, existing=None, partial=None, bound=6, policy='exact'):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             archive = root / 'archive'
@@ -55,8 +56,8 @@ class DownloadTest(unittest.TestCase):
             env = dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'],
                        MODE=mode, TRACE=str(trace))
             result = subprocess.run(
-                ['sh', '-ec', '. "$1"; fetch_pinned_archive "$2" "$3" 6 "$4"',
-                 'fixture', str(HELPER), 'https://invalid.example/archive', str(archive), DIGEST],
+                ['sh', '-ec', '. "$1"; fetch_pinned_archive "$2" "$3" "$5" "$4" "$6"',
+                 'fixture', str(HELPER), 'https://invalid.example/archive', str(archive), DIGEST, str(bound), policy],
                 env=env, capture_output=True, timeout=5)
             return (result.returncode, archive.read_bytes() if archive.exists() else None,
                     part.read_bytes() if part.exists() else None,
@@ -64,6 +65,19 @@ class DownloadTest(unittest.TestCase):
 
     def test_resume_after_timeout(self):
         self.assertEqual(self.run_fixture('resume'), (0, DATA, None, ['0', '3']))
+
+    def test_sdk_bounded_resume(self):
+        self.assertEqual(self.run_fixture('resume', bound=10, policy='bounded'),
+                         (0, DATA, None, ['0', '3']))
+        self.assertEqual(self.run_fixture('complete-error', bound=10, policy='bounded'),
+                         (0, DATA, None, ['0']))
+
+    def test_sdk_bounded_rejects_invalid(self):
+        for mode, bound in [('corrupt', 10), ('short', 10), ('oversized', 6)]:
+            with self.subTest(mode=mode):
+                rc, final, _, _ = self.run_fixture(mode, bound=bound, policy='bounded')
+                self.assertNotEqual(rc, 0)
+                self.assertIsNone(final)
 
     def test_checksum_failure(self):
         rc, final, part, trace = self.run_fixture('corrupt')

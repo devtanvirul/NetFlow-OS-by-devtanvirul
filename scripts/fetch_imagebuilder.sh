@@ -1,8 +1,10 @@
 # Build-host download helpers only. Never installed into firmware.
-# All final files are accepted only after exact size and SHA256 verification.
+# All final files require pinned SHA256. ImageBuilder also requires exact size.
+# SDK size is not pinned; use a conservative maximum and verify the full digest.
 verify_pinned_archive() (
     [ -f "$1" ] && [ ! -L "$1" ] &&
-    [ "$(wc -c < "$1")" -eq "$2" ] &&
+    size=$(wc -c < "$1") && [ "$size" -gt 0 ] &&
+    { [ "${4:-exact}" = bounded ] && [ "$size" -le "$2" ] || [ "$size" -eq "$2" ]; } &&
     printf '%s  %s\n' "$3" "$1" | sha256sum -c -
 )
 fetch_pinned_archive() (
@@ -10,9 +12,11 @@ fetch_pinned_archive() (
     archive=$2
     expected=$3
     digest=$4
+    mode=${5:-exact}
+    case "$mode" in exact|bounded) ;; *) exit 1;; esac
     partial=$archive.part
     if [ -e "$archive" ] || [ -L "$archive" ]; then
-        verify_pinned_archive "$archive" "$expected" "$digest"
+        verify_pinned_archive "$archive" "$expected" "$digest" "$mode"
         exit $?
     fi
     [ ! -L "$partial" ] || exit 1
@@ -24,7 +28,7 @@ fetch_pinned_archive() (
         before=$(wc -c < "$partial") || exit 1
         [ "$before" -le "$expected" ] || exit 1
         if [ "$before" -eq "$expected" ]; then
-            verify_pinned_archive "$partial" "$expected" "$digest" || exit 1
+            verify_pinned_archive "$partial" "$expected" "$digest" "$mode" || exit 1
             mv "$partial" "$archive" || exit 1
             exit 0
         fi
@@ -36,15 +40,20 @@ fetch_pinned_archive() (
             --max-filesize "$expected" --continue-at - --output "$partial" "$url" || rc=$?
         after=$(wc -c < "$partial") || exit 1
         [ "$after" -ge "$before" ] && [ "$after" -le "$expected" ] || exit 1
-        if [ "$after" -eq "$expected" ]; then
-            verify_pinned_archive "$partial" "$expected" "$digest" || exit 1
+        if [ "$after" -eq "$expected" ] || { [ "$mode" = bounded ] && [ "$rc" -eq 0 ]; }; then
+            verify_pinned_archive "$partial" "$expected" "$digest" "$mode" || exit 1
             mv "$partial" "$archive" || exit 1
             exit 0
         fi
         # Only bounded transport failures may continue. Unsupported range,
         # HTTP errors, TLS verification failures and short successful responses fail closed.
         case "$rc" in
-            6|7|18|28|52|55|56|92) ;;
+            6|7|18|28|52|55|56|92)
+                if [ "$mode" = bounded ] && [ "$after" -gt "$before" ] &&
+                    verify_pinned_archive "$partial" "$expected" "$digest" "$mode" >/dev/null 2>&1; then
+                    mv "$partial" "$archive" || exit 1
+                    exit 0
+                fi;;
             *) echo 'FAIL: pinned archive incomplete or resume rejected' >&2; exit 1 ;;
         esac
     done

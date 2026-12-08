@@ -38,7 +38,15 @@ if [ "$lab" = 0 ] && [ "${NF_BUILD_IMAGE:-0}" = 1 ]; then
     . "$root/scripts/fetch_imagebuilder.sh"
     fetch_cudy_imagebuilder "$work"
 fi
-fetch "$sdk"
+if [ "$lab" = 0 ]; then
+    . "$root/scripts/fetch_imagebuilder.sh"
+    # The SDK digest is pinned above; its byte length is not. Bound the
+    # transfer to 2 GiB and reuse the existing HTTPS resume policy.
+    fetch_pinned_archive "$base/$sdk" "$work/$sdk" 2147483648 \
+        1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e bounded
+else
+    fetch "$sdk"
+fi
 (cd "$work"; head -n 1 verified.sums | sha256sum -c -; mkdir sdk; tar --zstd -xf "$sdk" -C sdk --strip-components=1)
 cd "$work/sdk"
 # The SDK supplies release feed references. Refuse moving branches for the
