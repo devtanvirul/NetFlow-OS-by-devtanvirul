@@ -23,9 +23,15 @@ def console(q, deadline):
     expect("Please press Enter to activate this console")
     q.sendline("")
     expect(r"root@[^:\r\n]+:[^\r\n]*# ")
-    q.sendline('printf "\\nNF_%s:%s\\n" STOCK_BOOT "$(cat /proc/sys/kernel/random/boot_id)"')
-    expect(r"\r*\nNF_STOCK_BOOT:([0-9a-f-]{36})\r*\n")
-    return q.match.group(1)
+    # Prompt can precede a usable shell; retry only this read-only probe.
+    for _ in range(6):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        q.sendline('printf "\\nNF_%s:%s\\n" STOCK_BOOT "$(cat /proc/sys/kernel/random/boot_id)"')
+        if q.expect([r"\r*\nNF_STOCK_BOOT:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n", pexpect.TIMEOUT], timeout=min(10, remaining)) == 0:
+            return q.match.group(1)
+    raise pexpect.TIMEOUT("stock boot ID synchronization failed")
 
 def main():
     with tempfile.TemporaryDirectory(prefix="nf-stock-pc-") as tmp:
