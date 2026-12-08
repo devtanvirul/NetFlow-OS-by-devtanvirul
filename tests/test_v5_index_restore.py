@@ -11,6 +11,30 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class IndexRestore(unittest.TestCase):
+    def test_legacy_v5_portal_extension_preserves_rows(self):
+        with tempfile.TemporaryDirectory(prefix='nf-v5-portal-') as directory:
+            source = pathlib.Path(directory) / 'legacy.db'
+            extension = ROOT / 'db/010_portal_settings.sql'
+            with sqlite3.connect(source) as db:
+                for migration in sorted((ROOT / 'db').glob('*.sql')):
+                    if migration != extension:
+                        db.executescript(migration.read_text())
+                db.execute("INSERT INTO customers(id,name,kind) VALUES(1,'Synthetic free','free')")
+                db.commit()
+                tables = {n for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                self.assertNotIn('portal_settings', tables)
+                snapshot = {n: db.execute('SELECT * FROM "' + n + '" ORDER BY 1').fetchall() for n in tables}
+                db.executescript(extension.read_text())
+                self.assertEqual(db.execute('SELECT * FROM portal_settings').fetchall(), [(1, '', '')])
+                db.execute("UPDATE portal_settings SET grace_title='Reminder',grace_message='Pay before cutoff'")
+                db.commit()
+                db.executescript(extension.read_text())
+                self.assertEqual(db.execute('SELECT * FROM portal_settings').fetchall(), [(1, 'Reminder', 'Pay before cutoff')])
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (5,))
+                self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+                self.assertEqual({n: db.execute('SELECT * FROM "' + n + '" ORDER BY 1').fetchall() for n in tables}, snapshot)
+
     def test_full_v5_backup_index_and_restore(self):
         with tempfile.TemporaryDirectory(prefix='nf-v5-index-') as directory:
             root = pathlib.Path(directory)
@@ -35,6 +59,7 @@ class IndexRestore(unittest.TestCase):
                     INSERT INTO admin_audit(actor,action,subject,recorded_at) VALUES('fixture','login','fixture',1);
                     UPDATE accounting_settings SET collection_seconds=10,checkpoint_seconds=120;
                     UPDATE business_settings SET brand_name='Synthetic billing',accent='#123456',default_fee_minor=120000;
+                    UPDATE portal_settings SET grace_title='Synthetic grace',grace_message='Pay before cutoff';
                 """)
                 db.commit()
 
@@ -53,7 +78,8 @@ class IndexRestore(unittest.TestCase):
 
                 check(db)
                 rows, old_schema = snapshot(db), schema(db)
-                self.assertEqual(len(rows), 11)
+                self.assertEqual(set(rows), {'customers', 'devices', 'payments', 'usage_buckets', 'ledger_events', 'admin_sessions', 'admin_audit', 'admin_credentials', 'usage_checkpoints', 'accounting_settings', 'business_settings', 'portal_settings'})
+                self.assertEqual(rows['portal_settings'], [(1, 'Synthetic grace', 'Pay before cutoff')])
                 with sqlite3.connect(backup) as copy:
                     db.backup(copy)
                     check(copy)

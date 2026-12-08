@@ -266,6 +266,22 @@ int main(void){
   json_object_object_add(out,"saved",json_object_new_boolean(0));
   status=200;goto done;
  }
+ /* Public generic notice only; no customer-specific values, URLs or HTML rendering. */
+ if(!strcmp(path,"/settings/portal")){
+  if(!admin){status=403;goto done;}
+  if(write){
+   if(strcmp(env("HTTP_ORIGIN"),"https://" NF_ADMIN_ADDR)){status=403;goto done;}
+   const char *title,*message;
+   CHECK(json_object_object_length(in)==2&&textfield(in,"grace_title",&title,0,240)&&textfield(in,"grace_message",&message,0,1200)&&
+    ((!*title&&!*message)|| (strspn(title," ")<strlen(title)&&strspn(message," ")<strlen(message))));
+   DB(prep(d,&s,"UPDATE portal_settings SET grace_title=?1,grace_message=?2 WHERE singleton=1")&&txt(s,1,title)&&txt(s,2,message)&&sqlite3_step(s)==SQLITE_DONE&&sqlite3_changes(d)==1);
+   DB(audit(d,&s,actor,path,"portal_settings",now));
+  }
+  DB(prep(d,&s,"SELECT grace_title,grace_message FROM portal_settings WHERE singleton=1")&&sqlite3_step(s)==SQLITE_ROW);
+  out=json_object_new_object();DB(out);
+  for(int i=0;i<2;i++){const unsigned char *v=sqlite3_column_text(s,i);DB(v);json_object_object_add(out,sqlite3_column_name(s,i),json_object_new_string((const char*)v));}
+  status=200;goto done;
+ }
  /* Independent business settings transaction; does not change existing customer fees. */
  if(!strcmp(path,"/settings/business")){
   if(!admin){status=403;goto done;}
@@ -345,6 +361,33 @@ int main(void){
    v=(nf_accounting_settings){(int)c,(int)k};
   }
   out=json_object_new_object();json_object_object_add(out,"collection_seconds",json_object_new_int(v.collection));json_object_object_add(out,"checkpoint_seconds",json_object_new_int(v.checkpoint));json_object_object_add(out,"nominal_unsaved_seconds",json_object_new_int(v.checkpoint+v.collection+5));json_object_object_add(out,"can_write",json_object_new_boolean(admin));status=200;goto done;
+ }
+ /* Admin-only preview; never reachable through subscriber CGI. */
+ if(!strncmp(path,"/billing/grace/",15)){
+  if(write){status=405;goto done;}
+  if(!admin){status=403;goto done;}
+  int64_t cid=0;const char *p=path+15;
+  CHECK(*p>='1'&&*p<='9');
+  for(;*p;p++){CHECK(*p>='0'&&*p<='9'&&cid<=(INT64_MAX-(*p-'0'))/10);cid=cid*10+(*p-'0');}
+  time_t local=now+21600;struct tm *day=gmtime(&local);DB(day);
+  nf_date today={day->tm_year+1900,day->tm_mon+1,day->tm_mday};nf_grace_quote q;
+  rc=nf_ledger_grace_quote(d,cid,today,&q);
+  if(rc!=NF_LEDGER_OK){status=rc==NF_LEDGER_DB_ERROR?500:409;goto done;}
+  out=json_object_new_object();DB(out);
+  char cutoff[11],cycle[11],renewed[11];
+  DB(snprintf(cutoff,sizeof cutoff,"%04d-%02d-%02d",q.grace_until.year,q.grace_until.month,q.grace_until.day)==10);
+  DB(snprintf(cycle,sizeof cycle,"%04d-%02d-%02d",q.cycle_end.year,q.cycle_end.month,q.cycle_end.day)==10);
+  DB(snprintf(renewed,sizeof renewed,"%04d-%02d-%02d",q.renewed_end.year,q.renewed_end.month,q.renewed_end.day)==10);
+  json_object_object_add(out,"customer_id",json_object_new_int64(cid));
+  json_object_object_add(out,"monthly_minor",json_object_new_int64(q.monthly_minor));
+  json_object_object_add(out,"posted_balance_minor",json_object_new_int64(q.posted_balance_minor));
+  json_object_object_add(out,"deferred_minor",json_object_new_int64(q.deferred_minor));
+  json_object_object_add(out,"payable_minor",json_object_new_int64(q.payable_minor));
+  json_object_object_add(out,"unpaid_deferred_periods",json_object_new_int(q.unpaid_deferred_periods));
+  json_object_object_add(out,"cycle_end",json_object_new_string(cycle));
+  json_object_object_add(out,"grace_until",json_object_new_string(cutoff));
+  json_object_object_add(out,"renewed_end",json_object_new_string(renewed));
+  status=200;goto done;
  }
  /* Explicit deferred billing; management admin only. GET reads a single
     customer snapshot, POST uses the existing writer transaction and audit. */

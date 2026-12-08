@@ -21,7 +21,7 @@
 static const char *const migrations[]={
  "001_initial.sql","002_ledger.sql","003_admin.sql","004_auth.sql",
  "005_usage.sql","006_accounting_settings.sql","007_business_settings.sql","008_setup_audit_index.sql",
- "009_setup_generation_index.sql"
+ "009_setup_generation_index.sql","010_portal_settings.sql"
 };
 static int sql(sqlite3 *d,const char *s){return sqlite3_exec(d,s,NULL,NULL,NULL)==SQLITE_OK;}
 static int scalar(sqlite3 *d,const char *q,int expected){

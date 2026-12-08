@@ -179,3 +179,32 @@ nf_ledger_status nf_ledger_deferred_summary(sqlite3 *db,int64_t customer_id,nf_d
  status=NF_LEDGER_OK;*out=result;
  done:sqlite3_finalize(s);return status;
 }
+
+nf_ledger_status nf_ledger_grace_quote(sqlite3 *db,int64_t customer_id,nf_date today,nf_grace_quote *out){
+ if(!db||customer_id<=0||!out||!nf_date_valid(today)||sqlite3_get_autocommit(db))return NF_LEDGER_INVALID;
+ sqlite3_stmt *s=NULL;nf_grace_quote q={0};nf_deferred_summary summary={0};
+ nf_ledger_status status=NF_LEDGER_DB_ERROR;int rc,anchor,extra;
+ PREP("SELECT kind,fee_minor,anchor_day,cycle_end,extra_days,blocked,archived FROM customers WHERE id=?1");I(1,customer_id);
+ rc=sqlite3_step(s);if(rc==SQLITE_DONE)FAIL(NF_LEDGER_INVALID);if(rc!=SQLITE_ROW)goto done;
+ const char *kind=(const char*)sqlite3_column_text(s,0);
+ if(!kind||strcmp(kind,"monthly")||!read_date(s,3,&q.cycle_end))FAIL(NF_LEDGER_INVALID);
+ for(int i=1;i<7;i++)if(i!=3&&sqlite3_column_type(s,i)!=SQLITE_INTEGER)FAIL(NF_LEDGER_INVALID);
+ q.monthly_minor=sqlite3_column_int64(s,1);
+ if(q.monthly_minor<0||q.monthly_minor>MONEY_MAX||sqlite3_column_int64(s,2)<1||sqlite3_column_int64(s,2)>31||
+    sqlite3_column_int64(s,4)<0||sqlite3_column_int64(s,4)>3660||sqlite3_column_int64(s,5)||sqlite3_column_int64(s,6))FAIL(NF_LEDGER_INVALID);
+ anchor=sqlite3_column_int(s,2);extra=sqlite3_column_int(s,4);
+ if(!nf_effective_end(q.cycle_end,extra,&q.grace_until)||!nf_cycle_advance(q.cycle_end,anchor,1,&q.renewed_end))FAIL(NF_LEDGER_INVALID);
+ if(cmp(today,q.cycle_end)<0||cmp(today,q.grace_until)>=0)FAIL(NF_LEDGER_POLICY_REQUIRED);
+ /* Ledger updates cycle_end atomically; refuse inconsistent historical state. */
+ PREP("SELECT end_after FROM ledger_events WHERE customer_id=?1 ORDER BY id DESC LIMIT 1");I(1,customer_id);
+ rc=sqlite3_step(s);if(rc==SQLITE_ROW){nf_date last;if(!read_date(s,0,&last)||cmp(last,q.cycle_end))goto done;}else if(rc!=SQLITE_DONE)goto done;
+ sqlite3_finalize(s);s=NULL;
+ status=nf_ledger_deferred_summary(db,customer_id,&summary);if(status!=NF_LEDGER_OK)goto done;
+ q.posted_balance_minor=summary.balance_minor;q.deferred_minor=summary.unpaid_minor;q.unpaid_deferred_periods=summary.unpaid_periods;
+ /* Existing debt is already in posted balance. Deferred debt is a subset,
+    never an additional charge. Only the next renewal is not yet posted. */
+ int64_t total=q.posted_balance_minor+q.monthly_minor;
+ if(total>BALANCE_MAX)FAIL(NF_LEDGER_INVALID);
+ q.payable_minor=total>0?total:0;*out=q;
+ done:sqlite3_finalize(s);return status;
+}

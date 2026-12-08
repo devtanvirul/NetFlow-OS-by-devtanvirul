@@ -121,7 +121,9 @@ class BuildMetadata(unittest.TestCase):
                 self.assertEqual(conn.execute('PRAGMA user_version').fetchone(), (5,))
                 self.assertEqual(conn.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
                 self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
-                self.assertEqual(conn.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone(), (11,))
+                self.assertEqual({name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")},
+                                 {'customers', 'devices', 'payments', 'usage_buckets', 'ledger_events', 'admin_sessions', 'admin_audit', 'admin_credentials', 'usage_checkpoints', 'accounting_settings', 'business_settings', 'portal_settings'})
+                self.assertEqual(conn.execute('SELECT singleton,grace_title,grace_message FROM portal_settings').fetchall(), [(1, '', '')])
                 self.assertEqual(conn.execute("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('setup_audit_outcome_idx','setup_generation_audit_idx')").fetchone(), (2,))
                 self.assertEqual(conn.execute('SELECT count(*) FROM customers').fetchone(), (0,))
                 self.assertEqual(conn.execute('SELECT count(*) FROM admin_credentials').fetchone(), (0,))
