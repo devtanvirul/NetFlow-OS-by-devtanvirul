@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from uplink_observation import DEV, IP, CLEAR, CONFLICT, INVALID, ip, observe
+from uplink_observation import DEV, IP, CLEAR, CONFLICT, INVALID, ip, observe, native_probe
 
 HOOK = """#!/bin/sh
 set -eu
@@ -40,7 +40,7 @@ def stop(proc):
                 proc.kill()
                 proc.wait(timeout=3)
 
-def case(check, name, prefix, guest, want):
+def case(probe, name, prefix, guest, want):
     gateway, lease = prefix + ".1", prefix + ".20"
     with tempfile.TemporaryDirectory(prefix="nf-dhcp-lab-") as tmp:
         root = Path(tmp)
@@ -79,7 +79,7 @@ def case(check, name, prefix, guest, want):
             time.sleep(0.3)
             if daemon.poll() is not None:
                 raise RuntimeError("isolated DHCP daemon failed to start")
-            if observe(check, guest) != INVALID:
+            if probe(guest) != INVALID:
                 raise RuntimeError("unleased interface accepted")
             env = dict(os.environ, NF_EXPECT_IP=lease, NF_EXPECT_GATEWAY=gateway,
                        NF_MARKER=str(marker))
@@ -88,7 +88,7 @@ def case(check, name, prefix, guest, want):
                            env=env, check=True, timeout=20)
             if not marker.is_file() or marker.read_text().strip() != "bound":
                 raise RuntimeError("DHCP bound hook absent")
-            if observe(check, guest) != want:
+            if probe(guest) != want:
                 raise RuntimeError("unexpected leased subnet result: " + name)
             if daemon.poll() is not None:
                 raise RuntimeError("DHCP daemon exited")
@@ -104,7 +104,7 @@ def case(check, name, prefix, guest, want):
             raise RuntimeError("fixture routes escaped")
 
 def main():
-    if len(sys.argv) != 2 or os.geteuid() != 0 or os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
+    if (len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--native")) or os.geteuid() != 0 or os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("CI only: separate empty network namespace required")
     if {d["ifname"] for d in json.loads(ip("-j", "link", "show"))} != {"lo"}:
         raise SystemExit("namespace not empty")
@@ -115,6 +115,7 @@ def main():
     check = ctypes.CDLL(str(Path(sys.argv[1]).resolve())).nf_config_check_uplink_ipv4
     check.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
     check.restype = ctypes.c_int
+    probe = native_probe(sys.argv[1]) if len(sys.argv) == 3 else lambda guest: observe(check, guest)
     for name, prefix, guest, want in (
         ("clear", "198.51.100", 0, CLEAR),
         ("personal overlap", "192.168.1", 0, CONFLICT),
@@ -122,7 +123,7 @@ def main():
         ("enabled guest overlap", "10.77.31", 1, CONFLICT),
         ("disabled guest clear", "10.77.31", 0, CLEAR),
     ):
-        case(check, name, prefix, guest, want)
+        case(probe, name, prefix, guest, want)
     print("PASS: five isolated real DHCP lease cases, no external network", flush=True)
 
 if __name__ == "__main__":
