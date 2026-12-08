@@ -1,3 +1,12 @@
+## Isolated kernel uplink observation review pending — 2026-12-08
+
+- Review branch setup-uplink-observation exact source f9869a854024ca36ea140d5a946ad0d0c720761b, [run 48066452218](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48066452218) in progress at inspection. Two new lab/workflow files only; no production runtime, UI, SQLite, dependency or activation change.
+- CI-only Python collector reads actual kernel IPv4 addresses and main-table default routes twice in disposable empty Linux network namespace; rejects differing snapshots, missing/ambiguous address or route, wrong interface, gatewayless route and invokes existing C overlap helper. Eleven actual dummy-interface cases requested, including personal/subscriber/guest overlap and disabled guest. No packet traffic, no actual DHCP/PPPoE/WISP connection, netifd, policy routing, IPv6, hardware, or production collector qualification. Double read is not an atomic snapshot. Namespace refuses ordinary host namespace or nonempty interface inventory.
+- Next inspect exact CI logs, fix affected failures, merge only qualified lab. Then implement trusted target observation with topology-aware guarded apply/rollback. Actual Cudy clean-default evidence still requires isolated spare-device lab; no production router contact. Mandatory integrated same-process TCG warm reboot still open, original 240s deadline unchanged; QEMU 8.2.2 and 8.2.10 both timed out in control job 147438187018.
+- Prior source-derived Cudy staging eleven cases passed job 147473878681, merged 7920f9e7605a289f2c34f8d534f7015958ddad02. Last measured inert 0.33 image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. Production router, private repository, internet and ZeroTier untouched; flash_authorized=false.
+
+---
+
 ## Verified Cudy source-derived private network fixture lab merged — 2026-12-08
 
 - Exact review source 2e4fd088e908166be18d7aba1f748c9226978e88, [job 147473878681](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48065356593/job/147473878681) terminal SUCCESS. Logs confirm five modified fixture variants refused, pinned real UCI extracted without boot, six private commit/readback cases (DHCP, PPPoE, WISP each guest off/on), globals retained and no stale stock bridge/WAN6. Source-derived canonical network fixture only; wireless and DHCP synthetic, no actual stock import or activation.
