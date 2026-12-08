@@ -1,3 +1,12 @@
+## Isolated uplink observation fixture reset corrected — 2026-12-08
+
+- Initial exact source f9869a854024ca36ea140d5a946ad0d0c720761b, run 48066452218 job 147477614522 FAILED: strict C compile and Python syntax succeeded, missing address/route rejection passed, then fixture reset attempted to flush a nonexistent main IPv4 routing table (ip exit 2). Remaining ten cases not reached; no production code failure established.
+- Corrected review source bc9b8c6ee6411ed36723d4cf72655a9b7909ae91 on setup-uplink-observation: check existing default routes before flushing only defaults, remove fixture interface addresses, assert no residual main-table routes. No coverage reduction or production runtime change. [Run 48066824196](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48066824196) in progress at inspection; no PASS or merge claimed.
+- Next inspect corrected exact run logs, fix affected failures, merge only qualified lab. Trusted target observation and topology-aware guarded apply/rollback remain pending; actual Cudy clean defaults require isolated spare-device evidence. Lab double-read is not atomic; no actual DHCP/PPPoE/WISP, netifd, policy routing, IPv6 or hardware qualification.
+- Prior source-derived Cudy staging eleven cases passed job 147473878681, merged 7920f9e7605a289f2c34f8d534f7015958ddad02. Mandatory integrated same-process TCG warm reboot remains open with original 240s deadline; QEMU versions 8.2.2 and 8.2.10 timed out in control job 147438187018. Last measured inert 0.33 Cudy image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. Production router, private repository, internet and ZeroTier untouched; flash_authorized=false.
+
+---
+
 ## Isolated kernel uplink observation review pending — 2026-12-08
 
 - Review branch setup-uplink-observation exact source f9869a854024ca36ea140d5a946ad0d0c720761b, [run 48066452218](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48066452218) in progress at inspection. Two new lab/workflow files only; no production runtime, UI, SQLite, dependency or activation change.
