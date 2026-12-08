@@ -1,0 +1,30 @@
+name: NetFlow native IPv4 uplink observation candidate
+on:
+  push:
+    branches: [setup-native-observation]
+    paths:
+      - 'src/uplink_observation.*'
+      - 'src/netconfig.*'
+      - 'tests/native-openwrt/uplink_observation.py'
+      - 'tests/native-openwrt/dhcp_uplink_observation.py'
+      - '.github/workflows/setup-native-observation.yml'
+permissions:
+  contents: read
+jobs:
+  native-observation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install lab-only DHCP tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base udhcpc
+      - name: Compile candidate and test actual kernel observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/netconfig.c src/uplink_observation.c -o "$RUNNER_TEMP/libnf-native.so"
+          python3 -m py_compile tests/native-openwrt/uplink_observation.py tests/native-openwrt/dhcp_uplink_observation.py
+          sudo unshare --net -- python3 tests/native-openwrt/uplink_observation.py "$RUNNER_TEMP/libnf-native.so" --native
+          sudo unshare --net -- python3 tests/native-openwrt/dhcp_uplink_observation.py "$RUNNER_TEMP/libnf-native.so" --native
