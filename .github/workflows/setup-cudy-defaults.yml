@@ -1,0 +1,29 @@
+name: NetFlow Cudy source-derived network defaults lab
+on:
+  push:
+    branches: [setup-cudy-defaults]
+    paths:
+      - 'tests/native-openwrt/private_uci_stage.py'
+      - 'tests/native-openwrt/render_setup_fixture.c'
+      - 'tests/native-openwrt/cudy_network_defaults.py'
+      - '.github/workflows/setup-cudy-defaults.yml'
+permissions:
+  contents: read
+jobs:
+  private-uci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Source-derived Cudy network baseline lab without VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs fdisk build-essential
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/netconfig.c tests/native-openwrt/render_setup_fixture.c -o "$RUNNER_TEMP/render-setup-fixture"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 'https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz' -o "$RUNNER_TEMP/stock-private-uci.gz"
+          python3 -m py_compile tests/native-openwrt/private_uci_stage.py tests/native-openwrt/cudy_network_defaults.py
+          sudo python3 tests/native-openwrt/cudy_network_defaults.py "$RUNNER_TEMP/stock-private-uci.gz" "$RUNNER_TEMP/render-setup-fixture"
