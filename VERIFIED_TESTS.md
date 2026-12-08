@@ -1,3 +1,12 @@
+## Verified personal inventory and deferred billing prototype merged — 2026-12-08
+
+- Exact source c3fd4e8e6c9a6a0830fc78a33a377c2e6774186f, [job 147506118107](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48074601806/job/147506118107) terminal SUCCESS: deferred periods, private inventory separation, partial settlement, attribution and date regression. Follow-up preserves outstanding debt on admin block; full browser blocking/unblocking and settlement interactions still need targeted qualification.
+- Merged exact tested prototype via PR #6 into main 80a516805a55d77c0903aa3a586c474d68e7d854. Compared with pre-merge main: exactly three expected UI/test/workflow changes; tested head differs only in nine checkpoint docs. Offline emulator is prototype/index.html at that merge, synthetic data, no actual router or packaged runtime changes.
+- Next qualify native zero-receipt renewal with observed-MAC network policy and exact financial ledger evidence; then explicit deferred period allocation, authorized UI/API integration, trusted Personal Network inventory, actual AP attribution. Preserve SQLite v5, explicit block, expiry and separate private/subscriber zones; no invented historical month counts or payment receipts.
+- Native observation fde8dfcdd103c1511d39e2c0c61fcab0d34e550d job 147486877077 SUCCESS, unmerged pending targeted clock/parser/down-only checks. Trusted target observation and topology-aware guarded apply/rollback pending. Mandatory integrated same-process TCG warm reboot remains open with original 240s deadline. Cudy actual clean defaults and physical hardware require spare-device lab. Last measured inert image 11.10 MiB predates new work. Production router, internet, ZeroTier and private repo untouched; flash_authorized=false.
+
+---
+
 ## Owner-approved personal device visibility and deferred monthly billing — 2026-12-08
 
 - Owner requires dashboard and connected-device views to show main router's Personal Network clients separately from subscriber clients. Personal inventory is management-only, never customer billing, portal authorization or subscriber policy. Actual production observations must come from trusted personal bridge/WiFi telemetry, not guesses.
