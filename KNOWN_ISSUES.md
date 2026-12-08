@@ -1,3 +1,17 @@
+# Current public development checkpoint
+
+## Public CI checkpoint — 2026-12-08 (partial, exact source 6308424d97d09f9b2f16780e8c197cbe6cd0ea34)
+
+- Owner-approved sanitized import and GPL-3.0-or-later for original application code; original repository/history remain private. CI runner execution restored in this public repository. No production device contact or activation.
+- Verified completed jobs by actual log inspection: [host 147295595921](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118426/job/147295595921) PASS (97 Python tests OK, 5 Node tests passed, C/security regressions passed; optional namespace test skipped); [nft-lab 147295596160](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118426/job/147295596160) PASS (actual IPv4 packet and listener isolation, counters, expiry/revoke, heartbeat, fail-closed malformed daemon fixture); [native cold boot 147295595744](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118352/job/147295595744) PASS (procd respawn, fw4 reload, exact five-file recovery, both early guard tables, identity and web recovery after separate-process boot); [native userspace 147295596035](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118352/job/147295596035) PASS (native TLS/CGI/browser, session ownership, generation intent, revocation/expiry, rollback under fault and audit outage, durable terminal readback, business settings); [openNDS 147295596060](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118389/job/147295596060) PASS (pinned actual daemon DHCP, FAS redirect, authentication, guard, revocation and restart/reauthorization).
+- [Stock warm boot 147295596115](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118352/job/147295596115) FAIL: initial boot/setup and durable pending transaction passed; same-process q35 TCG reboot stopped emitting console after GRUB "Booting OpenWrt"; 240s console timeout at vm.py:123/84. QMP guest running, two early protected-mode PC samples at 0x0293d01e with ECX decreasing 16 over 201ms. No instruction-byte sample line in retrieved log; no opcode or root cause established. This is an earlier failure stage than the historical post-rollback assertion. Do not treat cold boot as a warm reboot substitute or extend timeout blindly.
+- Integrated native job 147295595992 and ARM64 SDK job 147295596165 still running at inspection. No image size or integrated result claimed. Overall 5 passed, 1 failed, 2 running of 8 at this checkpoint.
+- Next: collect the two pending exact-source logs; investigate the same-process early boot stall using bounded diagnostic output, exact boot image and controlled isolated acceleration comparison. Preserve 240s deadline, boot-ID, guard/rollback and integrated checks. Do not rerun unaffected jobs or weaken release gates. Final firmware licensing/redistribution, topology-aware production safety, spare Cudy hardware and resource validation remain mandatory. Production router strictly read-only; no flash authorization.
+
+---
+
+Historical checkpoints below are retained for traceability; current status above takes precedence.
+
 # Current release blockers — 2026-12-06
 All open; authoritative gates remain RELEASE_GATES.md, SECURITY.md and AGENTS.md.
 
