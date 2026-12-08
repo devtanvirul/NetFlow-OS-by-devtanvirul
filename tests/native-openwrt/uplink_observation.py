@@ -71,8 +71,13 @@ def main():
     ip("link", "add", DEV, "type", "dummy")
     ip("link", "set", DEV, "up")
     def reset():
-        ip("-4", "route", "flush", "table", "main")
+        # A newly created namespace may not have a main IPv4 table yet.
+        # Only flush existing defaults; address removal clears connected routes.
+        if json.loads(ip("-j", "-4", "route", "show", "table", "main", "default")):
+            ip("-4", "route", "flush", "table", "main", "default")
         ip("-4", "address", "flush", "dev", DEV)
+        if json.loads(ip("-j", "-4", "route", "show", "table", "main")):
+            raise RuntimeError("unexpected residual routes after fixture reset")
     def setup(address, gateway):
         reset()
         ip("address", "add", address, "dev", DEV)
