@@ -1,3 +1,13 @@
+## Public CI follow-up — 2026-12-08
+
+- SDK candidate job 147295596165 on imported source 6308424 failed with curl exit 92, HTTP/2 PROTOCOL_ERROR, immediately after both AArch64 musl APKs compiled and local signatures verified; empty trust rejected. Signed NetFlow core 112149 bytes and openNDS 186435 bytes. Cudy ImageBuilder transfer did not complete; no current full image size or release claim. [Log](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48013118444/job/147295596165).
+- Review branch imagebuilder-download commit b1d66607d92eced2e9271bb4363dca6b904ddad2 changes only Cudy ImageBuilder transport to HTTP/1.1 over HTTPS, bounded retries including transport errors, connection timeout and stage labels. Existing pinned archive SHA256, package signature tests, image inspection, inactive services, evidence-only artifact policy, runtime and dependencies unchanged. Branch-scoped SDK job [48016629070](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48016629070) running. Verify syntax step and actual image build before merging; transport workaround not yet qualified.
+- Initial CRLF diagnostic branch e185135 failed to import due to an assistant-introduced replacement-string interpolation syntax error; warm-stock skipped. Corrected commit adcf778eb83d94be2fa41845ab276bedb238a96b restores exact baseline parser plus minimal CRLF normalization. Actual job 147305473184 log confirms 9/9 diagnostic unit tests PASS including CRLF, unsafe or moving PC denial, timeout and output bounds. Same-process warm-stock job 147305542875 still running in [48016120279](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48016120279). No reboot root cause or runtime fix claimed; preserve all existing assertions and deadlines. Do not merge unqualified branch.
+- Original eight-job run: five passed, stock warm reboot and SDK image build failed, integrated job 147295595992 running native boot/restart. Recheck exact job logs and branch test results next. Host/network and daemon gates already passed on imported source; avoid blind full reruns. Complete integrated boot, production topology-safe coordination, reproducible image and spare hardware qualification remain mandatory.
+- No production router connection or modification, no changes to UI, SQLite or runtime size/dependencies, no flash authorization. Original private repo untouched.
+
+---
+
 ## Warm reboot diagnostic follow-up — 2026-12-08
 
 - Stock warm reboot remains FAILED on source 6308424; integrated and ARM64 SDK jobs still running at inspection. No release claim.
