@@ -5,7 +5,11 @@ set -eu
 core=$(realpath "$1"); nds=$(realpath "$2"); work=$(realpath "$3"); root=$(realpath "$4")
 name=openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
 base=https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 900 "$base/$name" -o "$work/$name"
+# The hosted runner observed HTTP/2 PROTOCOL_ERROR while downloading this archive.
+# Use HTTP/1.1 with bounded retries for transport errors; never bypass the pin.
+echo "Downloading pinned Cudy ImageBuilder (HTTPS, HTTP/1.1)"
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --http1.1 --retry 2 --retry-all-errors --connect-timeout 15 --max-time 900 --retry-max-time 1800 "$base/$name" -o "$work/$name"
+echo "ImageBuilder transfer finished; verifying pinned SHA256"
 (cd "$work"; echo "8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83  $name" | sha256sum -c -)
 mkdir "$work/imagebuilder"
 tar --zstd -xf "$work/$name" -C "$work/imagebuilder" --strip-components=1
