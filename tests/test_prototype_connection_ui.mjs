@@ -18,7 +18,7 @@ assert.match(run("connectionFields(base.customers[1])"),/name="attributionMode"/
 assert.match(run("connectionFields(base.customers[1])"),/known-router-labels/);
 assert.match(run("connectionFields(base.customers[1])"),/id="connection-manual" hidden/);
 assert.equal(run("allowed(base.customers[1])"),true);
-assert.equal(run("demoConnections.set(base.customers[1].mac,{via:'Another AP',kind:'Device'});connectionFor(base.customers[1]).via"),'Another AP');
+assert.equal(run("demoConnections.set(base.customers[1].mac.toUpperCase(),{via:'Another AP',kind:'Device'});connectionFor(base.customers[1]).via"),'Another AP');
 assert.equal(run("allowed(base.customers[1])"),true);
 assert.equal(run("allowed({...base.customers[1],attributionMode:'Manual',via:'Other router',kind:'NAT router'})"),true);
 assert.equal(run("allowed({...base.customers[1],type:'Blocked',attributionMode:'Auto'})"),false);
