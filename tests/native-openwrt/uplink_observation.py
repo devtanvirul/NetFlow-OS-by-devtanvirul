@@ -56,9 +56,17 @@ def observe(check, guest):
     except (subprocess.SubprocessError, ValueError, OSError, TypeError, AttributeError, KeyError):
         return INVALID
 
+def native_probe(library):
+    native = ctypes.CDLL(str(Path(library).resolve())).nf_observe_uplink_ipv4
+    native.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    native.restype = ctypes.c_int
+    if native(None, 0) != INVALID or native(b"lo", 0) != INVALID or native(b"nonexistent", 0) != INVALID or native(b"nf-uplink", 2) != INVALID:
+        raise RuntimeError("native invalid argument accepted")
+    return lambda guest: native(DEV.encode("ascii"), guest)
+
 def main():
     # Refuse ordinary host namespace. CI launches unshare --net explicitly.
-    if len(sys.argv) != 2 or os.geteuid() != 0 or os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
+    if (len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--native")) or os.geteuid() != 0 or os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         raise SystemExit("CI-only invocation in a separate network namespace")
     # Refuse a namespace with any preexisting external interfaces or routes.
     if {d["ifname"] for d in json.loads(ip("-j", "link", "show"))} != {"lo"}:
@@ -68,6 +76,7 @@ def main():
     check = ctypes.CDLL(str(Path(sys.argv[1]).resolve())).nf_config_check_uplink_ipv4
     check.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
     check.restype = ctypes.c_int
+    probe = native_probe(sys.argv[1]) if len(sys.argv) == 3 else lambda guest: observe(check, guest)
     ip("link", "add", DEV, "type", "dummy")
     ip("link", "set", DEV, "up")
     def reset():
@@ -84,7 +93,7 @@ def main():
         if gateway:
             ip("route", "add", "default", "via", gateway, "dev", DEV)
     def expect(name, guest, want):
-        if observe(check, guest) != want:
+        if probe(guest) != want:
             raise RuntimeError("unexpected observation result: " + name)
         print("PASS: " + name, flush=True)
     expect("missing address and route refused", 0, INVALID)
@@ -113,6 +122,10 @@ def main():
     ip("route", "del", "default", "via", "198.51.100.1", "dev", DEV)
     ip("route", "add", "default", "via", "203.0.113.1", "dev", "nf-other")
     expect("wrong uplink default route refused", 0, INVALID)
+    if len(sys.argv) == 3:
+        ip("link", "set", DEV, "down")
+        expect("native down interface refused", 0, INVALID)
+        print("PASS: native read-only observation and invalid argument checks", flush=True)
     print("PASS: eleven isolated kernel IPv4 observation cases; no packets sent", flush=True)
 
 if __name__ == "__main__":
