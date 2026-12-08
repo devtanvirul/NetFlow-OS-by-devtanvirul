@@ -315,6 +315,60 @@ int main(void){
   }
   out=json_object_new_object();json_object_object_add(out,"collection_seconds",json_object_new_int(v.collection));json_object_object_add(out,"checkpoint_seconds",json_object_new_int(v.checkpoint));json_object_object_add(out,"nominal_unsaved_seconds",json_object_new_int(v.checkpoint+v.collection+5));json_object_object_add(out,"can_write",json_object_new_boolean(admin));status=200;goto done;
  }
+ /* Explicit deferred billing; management admin only. GET reads a single
+    customer snapshot, POST uses the existing writer transaction and audit. */
+ if(!strncmp(path,"/billing/deferred/",18)||!strcmp(path,"/billing/defer")){
+  int defer=!strcmp(path,"/billing/defer");
+  if(write!=defer){status=405;goto done;}
+  if(!admin||(write&&strcmp(env("HTTP_ORIGIN"),"https://" NF_ADMIN_ADDR))){status=403;goto done;}
+  int64_t cid=0;const char *key=NULL,*expected=NULL;nf_date cycle={0};char canonical[11];
+  if(defer){
+   CHECK(json_object_object_length(in)==3&&intfield(in,"customer_id",&cid,1,INT64_MAX)&&
+    textfield(in,"expected_cycle_end",&expected,10,10)&&textfield(in,"key",&key,1,64));
+   CHECK(sscanf(expected,"%4d-%2d-%2d",&cycle.year,&cycle.month,&cycle.day)==3&&nf_date_valid(cycle)&&
+    snprintf(canonical,sizeof canonical,"%04d-%02d-%02d",cycle.year,cycle.month,cycle.day)==10&&!strcmp(expected,canonical));
+  }else{
+   const char *p=path+18;
+   CHECK(*p>='1'&&*p<='9');
+   for(;*p;p++){CHECK(*p>='0'&&*p<='9'&&cid<=(INT64_MAX-(*p-'0'))/10);cid=cid*10+(*p-'0');}
+  }
+  DB(prep(d,&s,"SELECT kind,cycle_end,blocked,archived,fee_minor FROM customers WHERE id=?1")&&num(s,1,cid));
+  rc=sqlite3_step(s);if(rc==SQLITE_DONE){status=404;goto done;}DB(rc==SQLITE_ROW);
+  const char *kind=(const char*)sqlite3_column_text(s,0),*end=(const char*)sqlite3_column_text(s,1);
+  if(!kind||strcmp(kind,"monthly")||!end){status=409;goto done;}
+  DB(strlen(end)==10);memcpy(canonical,end,11);
+  int blocked=sqlite3_column_int(s,2),archived=sqlite3_column_int(s,3);
+  int64_t fee=sqlite3_column_int64(s,4);
+  sqlite3_finalize(s);s=NULL;
+  nf_deferred_summary v;
+  DB(nf_ledger_deferred_summary(d,cid,&v)==NF_LEDGER_OK);
+  if(defer){
+   if(blocked||archived||!fee){status=409;goto done;}
+   time_t local=now+21600;struct tm *day=gmtime(&local);DB(day);
+   nf_date today={day->tm_year+1900,day->tm_mon+1,day->tm_mday};nf_ledger_result result;
+   rc=nf_ledger_defer(d,cid,cycle,today,now,key,&result);
+   if(rc!=NF_LEDGER_OK){status=rc==NF_LEDGER_INVALID?400:rc==NF_LEDGER_DB_ERROR?500:409;
+    if(rc==NF_LEDGER_POLICY_REQUIRED)detail="overdue_policy_required";
+    goto done;}
+   if(!result.replayed){snprintf(subject,sizeof subject,"%"PRId64,result.id);DB(audit(d,&s,actor,path,subject,now));}
+   /* Return a fresh snapshot below, never historical replay as current access. */
+   DB(nf_ledger_deferred_summary(d,cid,&v)==NF_LEDGER_OK);
+   DB(prep(d,&s,"SELECT cycle_end FROM customers WHERE id=?1")&&num(s,1,cid)&&sqlite3_step(s)==SQLITE_ROW);
+   const char *actual=(const char*)sqlite3_column_text(s,0);DB(actual&&strlen(actual)==10);memcpy(canonical,actual,11);
+   out=json_object_new_object();DB(out);
+   json_object_object_add(out,"replayed",json_object_new_boolean(result.replayed));
+  }else{out=json_object_new_object();DB(out);}
+  json_object_object_add(out,"customer_id",json_object_new_int64(cid));
+  json_object_object_add(out,"cycle_end",json_object_new_string(canonical));
+  json_object_object_add(out,"balance_minor",json_object_new_int64(v.balance_minor));
+  json_object_object_add(out,"unpaid_minor",json_object_new_int64(v.unpaid_minor));
+  json_object_object_add(out,"unpaid_periods",json_object_new_int(v.unpaid_periods));
+  json_object_object_add(out,"partial_periods",json_object_new_int(v.partial_periods));
+  json_object_object_add(out,"blocked",json_object_new_boolean(blocked));
+  json_object_object_add(out,"archived",json_object_new_boolean(archived));
+  json_object_object_add(out,"fee_minor",json_object_new_int64(fee));
+  status=200;goto done;
+ }
  if(!write&&(!strcmp(path,"/customers")||!strcmp(path,"/devices"))){
   const char *q=!strcmp(path,"/customers")?"SELECT id,name,kind,fee_minor,anchor_day,cycle_end,extra_days,blocked,down_kbps,up_kbps,contact,archived FROM customers ORDER BY id LIMIT 101":"SELECT mac,customer_id,state FROM devices ORDER BY mac LIMIT 101";
   DB(prep(d,&s,q));out=json_object_new_object();json_object *rows=json_object_new_array();json_object_object_add(out,"items",rows);int n=0;

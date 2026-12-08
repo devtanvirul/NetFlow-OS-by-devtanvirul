@@ -7,13 +7,15 @@ export function formatBytes(value){
  return i?String(n/d)+'.'+String((n%d)*10n/d)+' '+units[i]:String(n)+' B';
 }
 export function pollDelay(c){return [5,10,15,30,60].includes(c)?c*1000:15000}
+export function billingDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4):'—'}
+export function billingMoney(v){if(!Number.isSafeInteger(v))return '—';const n=Math.abs(v);return (v<0?'-':'')+'৳'+Math.floor(n/100)+'.'+String(n%100).padStart(2,'0')}
 if(typeof document!=='undefined'){
  const $=id=>document.getElementById(id),base='/cgi-bin/netflow-admin';
- let token='',timer=0,epoch=0,busy=false,canWrite=false,collection=15,controller=null;
+ let token='',timer=0,epoch=0,busy=false,canWrite=false,collection=15,controller=null,billing=null,pending=null;
  const message=s=>$('message').textContent=s;
  const clearSnapshot=()=>{$('state').textContent='Unavailable';$('up').textContent='—';$('down').textContent='—';$('age').textContent='No verified sample.'};
  function schedule(){clearTimeout(timer);if(token&&!document.hidden&&!busy)timer=setTimeout(refresh,pollDelay(collection))}
- function reset(){epoch++;token='';clearTimeout(timer);controller?.abort();controller=null;busy=false;canWrite=false;$('signin').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';clearSnapshot();$('save').disabled=true;$('collection').disabled=true;$('checkpoint').disabled=true}
+ function reset(){clearBilling();$('billing-customer').replaceChildren();$('billing-panel').hidden=true;epoch++;token='';clearTimeout(timer);controller?.abort();controller=null;busy=false;canWrite=false;$('signin').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';clearSnapshot();$('save').disabled=true;$('collection').disabled=true;$('checkpoint').disabled=true}
  async function request(path,data,auth=true){
   if(location.protocol!=='https:')throw Error('Trusted HTTPS is required.');
   const abort=new AbortController();controller=abort;const timeout=setTimeout(()=>abort.abort(),8000);
@@ -24,17 +26,27 @@ if(typeof document!=='undefined'){
    return await res.json();
   }finally{clearTimeout(timeout);if(controller===abort)controller=null}
  }
- function choices(){let c=Number($('collection').value);for(const opt of $('checkpoint').options)opt.disabled=Number(opt.value)<c;if(Number($('checkpoint').value)<c)$('checkpoint').value='60';$('save').disabled=!canWrite||busy||!validCadence(c,Number($('checkpoint').value))}
+ function choices(){billingButtons();let c=Number($('collection').value);for(const opt of $('checkpoint').options)opt.disabled=Number(opt.value)<c;if(Number($('checkpoint').value)<c)$('checkpoint').value='60';$('save').disabled=!canWrite||busy||!validCadence(c,Number($('checkpoint').value))}
  function applySettings(v){if(!validCadence(v.collection_seconds,v.checkpoint_seconds)||typeof v.can_write!=='boolean')throw Error('Invalid settings response.');
   collection=v.collection_seconds;canWrite=v.can_write;$('collection').value=String(collection);$('checkpoint').value=String(v.checkpoint_seconds);$('collection').disabled=!canWrite;$('checkpoint').disabled=!canWrite;
   $('window').textContent='Stored cadence: '+collection+'s / '+v.checkpoint_seconds+'s · nominal unsaved window ~'+(collection+v.checkpoint_seconds+5)+'s (not guaranteed).';choices()}
+ function clearBilling(){billing=null;pending=null;$('billing-result').textContent='No verified billing snapshot.';$('defer').disabled=true}
+ function billingButtons(){$('billing-load').disabled=busy||!canWrite;$('billing-customer').disabled=busy||!canWrite;$('billing-read').disabled=busy||!canWrite||!$('billing-customer').value;$('defer').disabled=busy||!canWrite||!billing||billing.blocked||billing.archived||billing.fee_minor<=0}
+ function showBilling(v,id){
+  if(v.customer_id!==id||!Number.isSafeInteger(v.balance_minor)||!Number.isSafeInteger(v.unpaid_minor)||!Number.isSafeInteger(v.fee_minor)||!Number.isInteger(v.unpaid_periods)||!Number.isInteger(v.partial_periods)||v.unpaid_periods<0||v.partial_periods<0||v.partial_periods>v.unpaid_periods||typeof v.blocked!=='boolean'||typeof v.archived!=='boolean'||billingDate(v.cycle_end)==='—')throw Error('Invalid billing response.');
+  billing=v;$('billing-result').textContent='Cycle end: '+billingDate(v.cycle_end)+' · Balance: '+billingMoney(v.balance_minor)+' · Unpaid deferred months: '+v.unpaid_periods+' ('+v.partial_periods+' partial) · Deferred due: '+billingMoney(v.unpaid_minor)+(v.blocked?' · Blocked':'')+(v.archived?' · Archived':'');billingButtons();
+ }
+ $('billing-load').addEventListener('click',()=>run(async()=>{clearBilling();const v=await request('/customers');if(!Array.isArray(v.items))throw Error('Invalid customer response.');const select=$('billing-customer');select.replaceChildren(new Option('Select customer',''));for(const x of v.items){if(x.kind==='monthly'&&Number.isSafeInteger(x.id)&&x.id>0&&typeof x.name==='string')select.add(new Option(x.name+' (#'+x.id+')',String(x.id)))}$('billing-list-note').textContent=v.truncated?'First 100 customers only; further pagination is pending.':'Select a monthly customer.'}));
+ $('billing-customer').addEventListener('change',()=>{clearBilling();billingButtons()});
+ $('billing-read').addEventListener('click',()=>run(async()=>{const id=Number($('billing-customer').value);clearBilling();if(!Number.isSafeInteger(id)||id<=0)return;showBilling(await request('/billing/deferred/'+id),id)}));
+ $('defer').addEventListener('click',()=>{if(!billing||billing.blocked||billing.archived||billing.fee_minor<=0)return;const id=billing.customer_id,date=billing.cycle_end;if(!window.confirm('Extend one billing month without recording a payment?'))return;run(async()=>{if(!pending)pending={customer_id:id,expected_cycle_end:date,key:crypto.randomUUID()};try{const v=await request('/billing/defer',pending);pending=null;showBilling(v,id);message('Billing saved. Internet access depends on the next policy reconciliation.')}catch(err){billing=null;$('billing-result').textContent='Outcome not confirmed. Read current billing status before any further action.';throw err}})});
  async function snapshot(){const v=await request('/traffic/snapshot');if(!['fresh','stale'].includes(v.state)){clearSnapshot();return}
   $('state').textContent=v.state==='fresh'?'Fresh sample':'Stale sample';$('up').textContent=formatBytes(v.generation_up_bytes);$('down').textContent=formatBytes(v.generation_down_bytes);
   $('age').textContent='Sample age: '+String(v.age_seconds)+'s · generation '+String(v.generation)+' · '+String(v.customer_count)+' tracked customers. Not a connectivity or security status.'}
  async function run(task){if(busy)return;busy=true;clearTimeout(timer);const e=epoch;$('refresh').disabled=true;choices();try{await task()}catch(err){if(e===epoch||!token)message(err.message||'Request failed.')}finally{if(e===epoch){busy=false;$('refresh').disabled=false;choices();schedule()}}}
  function refresh(){if(!token||document.hidden)return;run(async()=>{try{await snapshot();message('')}catch(e){clearSnapshot();throw e}})}
  $('login').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const password=$('password').value;$('password').value='';const v=await request('/login',{username:$('username').value,password},false);if(typeof v.token!=='string'||!/^[a-f0-9]{64}$/.test(v.token))throw Error('Invalid session response.');
-  token=v.token;try{applySettings(await request('/settings/accounting'));$('signin').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;await snapshot();message('')}catch(err){reset();throw err}})});
+  token=v.token;try{applySettings(await request('/settings/accounting'));$('billing-panel').hidden=!canWrite;$('signin').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;await snapshot();message('')}catch(err){reset();throw err}})});
  $('settings').addEventListener('submit',e=>{e.preventDefault();const c=Number($('collection').value),k=Number($('checkpoint').value);if(!canWrite||!validCadence(c,k))return;run(async()=>{applySettings(await request('/settings/accounting',{collection_seconds:c,checkpoint_seconds:k}));message('Configuration saved. Runtime applies it at a subsequent policy tick.')})});
  $('collection').addEventListener('change',choices);$('checkpoint').addEventListener('change',choices);$('refresh').addEventListener('click',refresh);
  $('logout').addEventListener('click',()=>{if(busy){reset();message('Local session cleared. Server revocation was not confirmed.');return}run(async()=>{try{await request('/logout',{});reset();message('Signed out.')}catch(e){reset();throw Error('Local session cleared. Server revocation was not confirmed.')}})});
