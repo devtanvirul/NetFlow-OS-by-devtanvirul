@@ -67,7 +67,7 @@ def extract(archive, work, root):
         (root / "etc/config" / package).write_text("config fixture 'untouched'\n")
     print("PASS: pinned OpenWrt UCI extracted without boot", flush=True)
 
-def stage(root, renderer, mode, guest):
+def stage(root, renderer, mode, guest, prepare_network=None):
     config, delta = root / "stage/config", root / "stage/delta"
     for directory in (config, delta):
         shutil.rmtree(directory)
@@ -76,6 +76,9 @@ def stage(root, renderer, mode, guest):
         p = config / package
         p.write_text(content)
         p.chmod(0o600)
+    extra_network = set()
+    if prepare_network is not None:
+        extra_network = prepare_network(root, config, delta)
     plan = run([str(renderer), mode, str(guest)])
     if not 0 < len(plan) <= 16384:
         raise RuntimeError("unexpected rendered plan size")
@@ -103,6 +106,7 @@ def stage(root, renderer, mode, guest):
         "wireless":{"radio0","radio1","nf_personal0","nf_personal1","nf_portal0","nf_portal1"},
         "dhcp":{"nf_dns","lan","subscriber"},
     }
+    sections["network"].update(extra_network)
     if mode == "wisp":
         sections["network"].add("wwan")
         sections["wireless"].add("nf_sta")
