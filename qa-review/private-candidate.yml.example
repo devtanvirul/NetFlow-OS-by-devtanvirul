@@ -1,0 +1,72 @@
+# REVIEW TEMPLATE ONLY — copy into a NEW owner-approved private QA repository.
+# Not an active workflow in this public repository. No dispatch now.
+name: Private candidate retention (owner approved)
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed 40-hex clean source commit
+        required: true
+        type: string
+      approval:
+        description: Type BUILD-ONCE after owner approval
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: private-candidate-single-build
+  cancel-in-progress: false
+jobs:
+  build-once:
+    if: github.event.repository.private == true && inputs.approval == 'BUILD-ONCE' && github.run_attempt == 1
+    environment: owner-approved-private-qa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout approved exact source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Fail closed unless private repository setup and review gates are complete
+        env:
+          APPROVED_SHA: ${{ inputs.source_sha }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          set -eu
+          test "$PRIVATE_REPO" = true
+          printf '%s\n' "$APPROVED_SHA" | grep -Eq '^[0-9a-f]{40}$'
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test -z "$(git status --porcelain)"
+          # These reviewed private-repository hooks are intentionally not supplied
+          # until upstream key fingerprint, secret scanner and retention review pass.
+          test -x qa-private/verify-upstream-signatures
+          test -x qa-private/build-clean-once
+          test -x qa-private/scan-candidate-and-stage
+          test -x qa-private/test-scanner
+          qa-private/test-scanner
+          qa-private/verify-upstream-signatures
+      - name: Build exactly once and retain only scanner-approved files
+        run: |
+          set -eu
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/candidate-out" "$RUNNER_TEMP/approved"
+          qa-private/build-clean-once "$RUNNER_TEMP/candidate-out"
+          qa-private/scan-candidate-and-stage "$RUNNER_TEMP/candidate-out" "$RUNNER_TEMP/approved"
+          cd "$RUNNER_TEMP/approved"
+          test -f candidate.bin && test ! -L candidate.bin
+          test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" = 1
+          sha256sum candidate.bin > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          printf '%s\n' "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" > SOURCE_COMMIT
+      - name: Private candidate only (not a release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-unqualified-cudy-candidate
+          path: |
+            ${{ runner.temp }}/approved/candidate.bin
+            ${{ runner.temp }}/approved/SHA256SUMS
+            ${{ runner.temp }}/approved/SOURCE_COMMIT
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,23 @@
+name: QA stock BIOS control (no build or upload)
+on:
+  pull_request:
+    paths:
+      - 'qa-review/stock_boot.py'
+      - '.github/workflows/qa-stock-control.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stock-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated emulator
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+      - name: Check syntax
+        run: python3 -m py_compile qa-review/stock_boot.py
+      - name: Pinned unmodified stock warm reboot control
+        run: python3 qa-review/stock_boot.py
