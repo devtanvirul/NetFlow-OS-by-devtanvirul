@@ -5,7 +5,7 @@ CC ?= cc
 CFLAGS ?= -Os
 COMMON = $(CPPFLAGS) $(CFLAGS) -std=c99 -I$(SRC)
 RUNTIME = runtime nds_adapter usage_buffer billing network neighbor enforce refresh usage supervisor service_loop
-ADMIN = admin_api billing auth ledger netconfig
+ADMIN = admin_api billing auth ledger netconfig personal_inventory
 PORTAL = portal_api billing network neighbor
 sources = $(addprefix $(SRC)/,$(addsuffix .c,$(1)))
 headers = $(wildcard $(SRC)/*.h)

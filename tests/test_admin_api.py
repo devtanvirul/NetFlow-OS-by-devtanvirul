@@ -18,7 +18,7 @@ class AdminAPI(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = pathlib.Path(cls.tmp.name) / 'nf-api'
         flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'sqlite3', 'json-c', 'openssl'], text=True).split()
-        subprocess.run(['cc', '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', '-pedantic', '-DNF_HOST_TEST', '-Isrc', 'src/admin_api.c', 'src/billing.c', 'src/auth.c', 'src/ledger.c', 'src/netconfig.c', *flags, '-o', str(cls.exe)], cwd=ROOT, check=True)
+        subprocess.run(['cc', '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', '-pedantic', '-DNF_HOST_TEST', '-Isrc', 'src/admin_api.c', 'src/billing.c', 'src/auth.c', 'src/ledger.c', 'src/netconfig.c', 'src/personal_inventory.c', *flags, '-o', str(cls.exe)], cwd=ROOT, check=True)
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
@@ -398,6 +398,15 @@ class AdminAPI(unittest.TestCase):
         self.assertEqual(self.call('/billing/defer','POST',data=dict(customer_id=i,expected_cycle_end='2099-01-31',key='rollback'),HTTP_ORIGIN='https://192.168.1.1')[0],500)
         self.assertEqual(self.db.execute('SELECT count(*) FROM ledger_events').fetchone()[0],0)
         self.assertEqual(self.db.execute('SELECT cycle_end FROM customers WHERE id=?',(i,)).fetchone()[0],'2099-01-31')
+    def test_personal_inventory_authorization(self):
+        path='/devices/personal'
+        self.assertEqual(self.call(path,token='')[0],401)
+        self.assertEqual(self.call(path,token=self.viewer)[0],403)
+        self.assertEqual(self.call(path,token=self.expired)[0],401)
+        self.assertEqual(self.call(path,token=self.revoked)[0],401)
+        self.assertEqual(self.call(path,'POST',data={})[0],405)
+        self.assertEqual(self.call(path,SERVER_ADDR='10.77.30.1',REMOTE_ADDR='10.77.30.2')[0],403)
+        self.assertEqual(self.call(path,QUERY_STRING='bridge=br-subscriber')[0],400)
     def test_duplicate_json_member(self):
         self.assertEqual(self.call('/customers/archive','POST',raw=b'{"id":1,"id":2}')[0],400)
 
