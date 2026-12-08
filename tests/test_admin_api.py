@@ -170,7 +170,9 @@ class AdminAPI(unittest.TestCase):
         for changes in [dict(personal_key='short'),dict(personal_ssid="bad'quote"),
                         dict(portal_ssid=data['personal_ssid']),dict(channel5=37),
                         dict(uplink='pppoe'),dict(guest=1),dict(isp_password='unexpected'),
-                        dict(uplink='wisp')]:
+                        dict(uplink='wisp'),dict(uplink='wisp',wisp_ssid=data['personal_ssid'],wisp_key='fixture-wisp-key'),
+                        dict(uplink='wisp',wisp_ssid=data['portal_ssid'],wisp_key='fixture-wisp-key'),
+                        dict(uplink='wisp',wisp_ssid='Fixture guest',wisp_key='fixture-wisp-key',guest=1,guest_ssid='Fixture guest',guest_key='fixture-guest-key')]:
             self.assertEqual(self.call(path,'POST',data={**data,**changes},**origin)[0],400)
         self.assertEqual(self.call(path,'POST',data={**data,'uplink':'pppoe','isp_user':'fixture','isp_password':'fixture-isp'},**origin)[0],200)
         self.assertEqual(self.call(path,'POST',data={**data,'uplink':'wisp','wisp_ssid':'Fixture uplink','wisp_key':'fixture-wisp-key'},**origin)[0],200)

@@ -1,0 +1,28 @@
+name: NetFlow isolated network plan
+on:
+  push:
+    branches: [setup-network-plan]
+    paths:
+      - 'src/netconfig.c'
+      - 'tests/test_netconfig.c'
+      - 'tests/test_admin_api.py'
+      - '.github/workflows/setup-network-plan.yml'
+permissions:
+  contents: read
+jobs:
+  network-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Native planner and authenticated validation only
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libsqlite3-dev libjson-c-dev libssl-dev
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/netconfig.c tests/test_netconfig.c -o "$RUNNER_TEMP/netconfig-test"
+          "$RUNNER_TEMP/netconfig-test"
+          python3 -m unittest discover -s tests -p test_admin_api.py -k test_offline_setup_preview -v
