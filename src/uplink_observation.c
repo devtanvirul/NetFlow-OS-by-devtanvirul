@@ -126,8 +126,9 @@ nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest){
  int64_t start=millis();if(start<0)return NF_UPLINK_IPV4_INVALID;
  struct snapshot a={0},b={0};
  if(!collect(name,&a,start+1500)||!collect(name,&b,start+1500)||
-    a.index!=b.index||a.prefix!=b.prefix||a.local.s_addr!=b.local.s_addr||a.gateway.s_addr!=b.gateway.s_addr||
-    millis()>=start+1500)return NF_UPLINK_IPV4_INVALID;
+    a.index!=b.index||a.prefix!=b.prefix||a.local.s_addr!=b.local.s_addr||a.gateway.s_addr!=b.gateway.s_addr)return NF_UPLINK_IPV4_INVALID;
+ int64_t finish=millis();
+ if(finish<start||finish>=start+1500)return NF_UPLINK_IPV4_INVALID;
  char local[INET_ADDRSTRLEN],gateway[INET_ADDRSTRLEN];
  if(!inet_ntop(AF_INET,&b.local,local,sizeof local)||!inet_ntop(AF_INET,&b.gateway,gateway,sizeof gateway))return NF_UPLINK_IPV4_INVALID;
  return nf_config_check_uplink_ipv4(local,(int)b.prefix,gateway,guest);
