@@ -25,8 +25,30 @@ wait_stack(){
      "$root/reconcile-nds" --nds-ready; then return 0; fi
   sleep 1
  done
+ # Bounded, fixed labels only. Never dump configuration, token, client JSON,
+ # raw logread, credentials or command output. Preserve the failing result.
+ stack_diagnostics
  return 1
 }
+stack_diagnostics(){
+ echo 'DIAG: integrated readiness predicates after deadline'
+ diag(){ if "$@" >/dev/null 2>&1; then echo "DIAG: $label=pass"; else echo "DIAG: $label=fail"; fi; }
+ label=opennds_procd; diag running opennds
+ label=reconcile_procd; diag running netflow-reconcile
+ label=web_two_listeners; diag web_ready
+ label=nds_table; diag nft list table inet nds_filter
+ label=fw4_gate; diag nft list set inet fw4 nf_alive
+ label=boot_guard_absent; diag nft_table_absent inet nf_boot
+ label=boot_l2_guard_absent; diag nft_table_absent bridge nf_boot_l2
+ label=nds_control; diag "$root/reconcile-nds" --nds-ready
+ label=identity; diag "$root/provision" --ready
+ label=nds_provision; diag "$root/provision" --check-nds
+ label=firewall_preflight; diag preflight_firewall
+ label=nds_config_preflight; diag preflight_nds
+}
+web_ready(){ [ "$(ubus call service list '{"name":"netflow-web"}' | grep -c '"running": true')" = 2 ]; }
+preflight_firewall(){ ( . "$share/netflow-preflight.sh"; nf_preflight /sbin/uci /usr/share/nftables.d "$share/fw4" ); }
+preflight_nds(){ ( . "$share/netflow-preflight.sh"; nf_nds_preflight /usr/bin/opennds /etc/netflow/opennds.disabled /etc/config/opennds ); }
 wait_stopped(){
  for i in $(seq 1 45); do
   if ! pidof opennds >/dev/null && nft_table_absent inet nds_filter; then return 0; fi
@@ -84,14 +106,23 @@ if [ "$1" = setup ]; then
   "/etc/init.d/$n" enable
  done
  stage=initial-stack
+ stage=initial-guard
  "$root/reconcile" --guard
+ stage=initial-topology
  /etc/init.d/stack-topology start
+ stage=initial-network
  /etc/init.d/network restart
+ stage=initial-dhcp
  /etc/init.d/dnsmasq restart
+ stage=initial-fw4
  /etc/init.d/firewall restart
+ stage=initial-opennds
  /etc/init.d/stack-opennds start
+ stage=initial-policy
  /etc/init.d/netflow-reconcile start
+ stage=initial-web
  /etc/init.d/netflow-web restart
+ stage=initial-readiness
  wait_stack
  echo 'PASS: actual native openNDS, fw4, policy and two uhttpd listeners started under procd'
  sync

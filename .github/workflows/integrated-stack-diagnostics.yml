@@ -1,0 +1,23 @@
+name: NetFlow integrated stack diagnostic fixture
+on:
+  push:
+    branches: [integrated-stack-diagnostics]
+    paths:
+      - 'tests/native-openwrt/stack-guest.sh'
+      - 'tests/native-openwrt/vm.py'
+      - '.github/workflows/integrated-stack-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate isolated fixture syntax and read-only diagnostics
+        run: |
+          sh -n tests/native-openwrt/stack-guest.sh
+          python3 -m py_compile tests/native-openwrt/vm.py
+          python3 tests/test_native_fixture_syntax.py -v

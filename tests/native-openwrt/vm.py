@@ -104,6 +104,9 @@ with tempfile.TemporaryDirectory() as t:
                     print(line,flush=True)
         if q.match.group(1)!='0':
             # Fixed diagnostics only; guest fixture credentials never printed.
+            for line in q.before.splitlines():
+                if __import__('re').fullmatch(r'DIAG: [a-z_]+=(?:pass|fail)',line.strip()):
+                    print(line.strip(),flush=True)
             print(q.before[-2400:])
             raise RuntimeError('guest assertion failed')
     def boot_id():
