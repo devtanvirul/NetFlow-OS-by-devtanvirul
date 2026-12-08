@@ -1,3 +1,12 @@
+## Verified offline rootfs comparison — 2026-12-08
+
+- Exact diagnostic source 121c0c2423a1501133cd2bbf8698cc4d9bd1b2d1 [job 147391351946](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48041400804/job/147391351946) terminal SUCCESS; root extent bounds fixtures and actual read-only comparison PASS. Stock/default root partitions share extent 17301504+109051904 bytes, UUID, ext4 features and clean state; raw SHA256 differs (stock d815ccf1881c93e80b82f9149460ba07aca8b4a83b1180ad97eb29ad00cd71e1; default ee2428b10cd33787cd755117ebe1c08ab8c175ab3d57ecd9b2f587463c57b3e1). Free blocks 19361 vs 20117, free inodes 5356 vs 5678.
+- Selected startup/procd regular files and reboot symlink matched; APK inventory differs: stock 182 package names, default 144, no default-only names. The 38 stock-only names include grub2/grub2-efi, LuCI, rpcd, uhttpd, owut and dependencies. This is an offline observation, not proof of causal package difference or reboot-state equivalence. Prior boot partition equality and CPU/RAM/MTTCG warm timeout evidence remain.
+- Next investigate stock-only package init/shutdown effects and version differences; choose an isolated package-set control against unchanged PC/TCG single-thread baseline, retain 240s deadline, actual same-process guest reboot and all integrated security gates. Do not add these packages to Cudy production firmware as a speculative workaround. No new VM result, runtime fix or release claim.
+- ARM64 0.33 experimental inert Cudy image remains 11643156 bytes (11.10 MiB), exact verified source 2a858605037c0f6e2b41b360fa482d9ebf5612ec [job 147346223328](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48028224707/job/147346223328), merged into main 833ec5b0dcc2a805876f5d1796c28fb163c53b3f. No redundant build or production router/private repository contact; all release gates remain and flash_authorized=false.
+
+---
+
 ## Offline root filesystem diagnostic checkpoint — 2026-12-08
 
 - CPU-model max diagnostic source 53b3bbb127e63fbf5c207a51a99f34a239dae9eb [job 147383247296](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48039057059/job/147383247296) terminal FAILURE. QEMU 8.2.2; cold boot and fw4 readiness PASS; same-process warm reboot timed out after 240s at GRUB/OpenWrt relocation. EIP 0293d01e, bytes f3a4b800b0080089c7b820cbf61f89c6; ECX 0111bc8c→0111bbd5 (183 bytes), ESI/EDI also decrease. CPU model variation did not qualify reboot. Node.js deprecation warning is separate from the timeout.
