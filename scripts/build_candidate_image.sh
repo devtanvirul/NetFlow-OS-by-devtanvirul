@@ -4,9 +4,9 @@ set -eu
 [ "$(uname -m)" = x86_64 ] && [ "$(id -u)" != 0 ] && [ "$#" = 4 ] || exit 1
 core=$(realpath "$1"); nds=$(realpath "$2"); work=$(realpath "$3"); root=$(realpath "$4")
 name=openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
-base=https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 900 "$base/$name" -o "$work/$name"
-(cd "$work"; echo "8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83  $name" | sha256sum -c -)
+. "$root/scripts/fetch_imagebuilder.sh"
+# Recheck the prefetched archive before extraction; direct callers also work.
+fetch_cudy_imagebuilder "$work"
 mkdir "$work/imagebuilder"
 tar --zstd -xf "$work/$name" -C "$work/imagebuilder" --strip-components=1
 cd "$work/imagebuilder"
