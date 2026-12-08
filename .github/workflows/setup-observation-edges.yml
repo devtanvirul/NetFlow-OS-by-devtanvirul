@@ -1,0 +1,25 @@
+name: NetFlow native observation targeted edge cases
+on:
+  push:
+    branches: [setup-native-observation]
+    paths:
+      - 'tests/test_uplink_observation_edges.c'
+      - 'tests/native-openwrt/uplink_observation_edges.py'
+      - '.github/workflows/setup-observation-edges.yml'
+permissions:
+  contents: read
+jobs:
+  edge-cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict native parser and isolated clock/link edge cases
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_uplink_observation_edges.c src/netconfig.c -Wl,--wrap=clock_gettime -o "$RUNNER_TEMP/edges"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/netconfig.c src/uplink_observation.c -o "$RUNNER_TEMP/libnf-observe.so"
+          "$RUNNER_TEMP/edges"
+          sudo unshare --net -- python3 tests/native-openwrt/uplink_observation_edges.py "$RUNNER_TEMP/edges" "$RUNNER_TEMP/libnf-observe.so"
