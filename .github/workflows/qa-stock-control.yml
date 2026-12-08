@@ -1,8 +1,10 @@
-name: QA stock BIOS control (no build or upload)
+name: QA stock BIOS transport comparison (no firmware build)
 on:
   pull_request:
     paths:
       - 'qa-review/stock_boot.py'
+      - 'qa-review/verify_stock.sh'
+      - 'qa-review/check_workflows.py'
       - '.github/workflows/qa-stock-control.yml'
   workflow_dispatch:
 permissions:
@@ -10,14 +12,34 @@ permissions:
 jobs:
   stock-control:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install isolated emulator
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Check syntax
-        run: python3 -m py_compile qa-review/stock_boot.py
-      - name: Pinned unmodified stock warm reboot control
-        run: python3 qa-review/stock_boot.py
+      - name: Install isolated emulator and verifier
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios python3-pexpect gnupg curl
+      - name: Static safety and syntax checks
+        run: |
+          python3 qa-review/check_workflows.py
+          /usr/bin/python3 -m py_compile qa-review/stock_boot.py
+          bash -n qa-review/verify_stock.sh
+      - name: Verify signed stock image once
+        id: verify
+        run: bash qa-review/verify_stock.sh "$RUNNER_TEMP/stock"
+      - name: Original stdio warm reboot control
+        id: stdio
+        run: /usr/bin/python3 qa-review/stock_boot.py stdio "$RUNNER_TEMP/stock/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz" "$RUNNER_TEMP/stock-serial/stdio.log"
+      - name: Separate Unix socket warm reboot control
+        if: always() && steps.verify.outcome == 'success' && (steps.stdio.outcome == 'success' || steps.stdio.outcome == 'failure')
+        run: /usr/bin/python3 qa-review/stock_boot.py unix "$RUNNER_TEMP/stock/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz" "$RUNNER_TEMP/stock-serial/unix.log"
+      - name: Retain raw serial from verified unmodified stock only
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stock-only-serial
+          path: |
+            ${{ runner.temp }}/stock-serial/stdio.log
+            ${{ runner.temp }}/stock-serial/unix.log
+          if-no-files-found: warn
+          retention-days: 14
