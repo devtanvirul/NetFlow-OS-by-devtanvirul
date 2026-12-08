@@ -24,7 +24,8 @@ fetch_pinned_archive() (
         (umask 077; set -C; : > "$partial") || exit 1
     fi
     [ -f "$partial" ] || exit 1
-    for attempt in 1 2 3 4 5; do
+    stalled=0
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
         before=$(wc -c < "$partial") || exit 1
         [ "$before" -le "$expected" ] || exit 1
         if [ "$before" -eq "$expected" ]; then
@@ -32,7 +33,7 @@ fetch_pinned_archive() (
             mv "$partial" "$archive" || exit 1
             exit 0
         fi
-        printf 'Pinned archive attempt %s/5; resume offset %s bytes\n' "$attempt" "$before"
+        printf 'Pinned archive attempt %s/10; resume offset %s bytes\n' "$attempt" "$before"
         rc=0
         # Do not use curl --retry: its retry handling can discard received data.
         curl --disable --fail --silent --show-error --location --proto '=https' \
@@ -47,6 +48,7 @@ fetch_pinned_archive() (
         fi
         # Only bounded transport failures may continue. Unsupported range,
         # HTTP errors, TLS verification failures and short successful responses fail closed.
+        if [ "$after" -gt "$before" ]; then stalled=0; else stalled=$((stalled+1)); fi
         case "$rc" in
             6|7|18|28|52|55|56|92)
                 if [ "$mode" = bounded ] && [ "$after" -gt "$before" ] &&
@@ -56,6 +58,7 @@ fetch_pinned_archive() (
                 fi;;
             *) echo 'FAIL: pinned archive incomplete or resume rejected' >&2; exit 1 ;;
         esac
+        [ "$stalled" -lt 5 ] || { echo 'FAIL: pinned archive stalled five times' >&2; exit 1; }
     done
     echo 'FAIL: pinned archive retry budget exhausted' >&2
     exit 1

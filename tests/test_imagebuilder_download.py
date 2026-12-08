@@ -25,6 +25,12 @@ done
 offset=$(wc -c < "$output")
 echo "$offset" >> "$TRACE"
 case "$MODE:$offset" in
+    progress:0) printf a >> "$output"; exit 28;;
+    progress:1) printf b >> "$output"; exit 28;;
+    progress:2) printf c >> "$output"; exit 28;;
+    progress:3) printf d >> "$output"; exit 28;;
+    progress:4) printf e >> "$output"; exit 28;;
+    progress:5) printf f >> "$output"; exit 0;;
     resume:0) printf abc >> "$output"; exit 28;;
     resume:3) printf def >> "$output"; exit 0;;
     complete-error:0) printf abcdef >> "$output"; exit 92;;
@@ -65,6 +71,11 @@ class DownloadTest(unittest.TestCase):
 
     def test_resume_after_timeout(self):
         self.assertEqual(self.run_fixture('resume'), (0, DATA, None, ['0', '3']))
+
+    def test_progress_beyond_original_retry_budget(self):
+        for bound, policy in [(6, 'exact'), (10, 'bounded')]:
+            self.assertEqual(self.run_fixture('progress', bound=bound, policy=policy),
+                             (0, DATA, None, ['0','1','2','3','4','5']))
 
     def test_sdk_bounded_resume(self):
         self.assertEqual(self.run_fixture('resume', bound=10, policy='bounded'),

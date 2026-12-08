@@ -1,6 +1,12 @@
 name: NetFlow OpenWrt SDK candidate
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/build_openwrt.sh'
+      - 'scripts/fetch_imagebuilder.sh'
+      - 'tests/test_imagebuilder_download.py'
+      - '.github/workflows/openwrt-sdk.yml'
   push:
     branches: [main, imagebuilder-download]
     paths:
@@ -21,8 +27,8 @@ permissions:
 jobs:
   sdk-candidate:
     runs-on: ubuntu-24.04
-    # Five 15-minute transfer attempts plus SDK compilation and image inspection.
-    timeout-minutes: 120
+    # Two bounded progressive archive transfers plus compilation; no runtime deadline change.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

@@ -1,3 +1,19 @@
+## Pinned archive transport recovery candidate — 2026-12-08
+
+- MAC PR #15 exact e22a70be58ad9b76e6fe05c9cec07840817a0c66 host and nft run 48106819684 both SUCCESS (123 Python, 11 UI, real kernel tests); native browser still unverified. PR #16 exact 81a6146d8c0d89cf695eefbe558f7249e3a3abe4 host/network 48113304577 SUCCESS, native integrated 48113304414 failed before SDK extraction: curl 28 twice and HTTP/2 error 92, so no new startup diagnostic. Main ARM64 SDK run 48105181389 failed before ImageBuilder verification, 113987201 bytes remaining after five progressing attempts; no BIN. Previously verified stock warm reboot remains distinct from integrated reboot.
+- Follow-up lab/build-only candidate: use identical pinned SHA256 HTTPS resume helper for x86 SDK and x86 ImageBuilder; allow at most ten attempts and stop after five consecutive no-progress attempts; exact Cudy size retained; no checksum, TLS, archive extraction, runtime security or guest readiness deadline relaxation. SDK and integrated workflow outer transport budgets increased, targeted PR build triggers added. Regression fixture covers successful transfer after five progressing interruptions. Exact follow-up CI pending, no claim transport or runtime fixed. No external mirror substituted because matching pinned artifact availability not verified. No production router access or flash authorization.
+- Next: inspect targeted build runs, verify candidate and actual integrated failure categories, keep release gates closed. Do not duplicate active builds. Native MAC browser remains separate qualification.
+
+---
+
+## Integrated startup diagnosis — 2026-12-08
+
+- Main 4fcd9259f816e84ba51948bd666ce8d4d617fed2 native integrated job 147614872363 failed after actual same-process QEMU warm reboot, early guard, exact five-file rollback, identity and web restoration all passed. Failure was subsequent initial-stack stage, not proof of integrated reboot success. Logs did not identify which of the start/readiness gates failed. Standalone cold/warm jobs cancelled before VM tests. SDK 48105181389 still running at inspection; no retained BIN.
+- MAC review PR #15 e22a70be58ad9b76e6fe05c9cec07840817a0c66 host job 147638460609 actual logs 123 Python tests, 11 UI passed/0 failures; nft job 147638461368 still running. Do not merge before applicable evidence. Prior host tests not repeated deliberately.
+- Separate lab-only diagnostic review splits initial stack steps and reports fixed readiness/topology failure categories. Original 60/25-second loops, readiness predicates, mandatory reboot, guard, shutdown and recovery assertions unchanged. Native workflow review trigger runs integrated job only for these lab paths; unrelated native jobs skipped on PR. Host CI may run automatically on PR. No runtime, schema, firmware, configuration or production changes. Diagnostic candidate not verified until CI; use actual next failure category to fix startup. No flash authorization.
+
+---
+
 ## Combined portal and billing host qualification passed — 2026-12-08
 
 - Exact review source 04fc84727a4661b5a98f23757f5ae975726b2fee run 48103982781 terminal SUCCESS; host job 147610585724 actual logs: 122 Python tests, native C and staged compile, 11 UI tests passed, zero UI failures. Real nft job 147610585283 SUCCESS: management/subscriber listener isolation, bound IPv4/default deny/revocation, heartbeat/guard, real counters and process-fixture restart. Fresh and restored v5 schema fixtures corrected, portal settings preserved. This qualifies host and isolated network scope only; does not establish native boot/hardware or activation.
