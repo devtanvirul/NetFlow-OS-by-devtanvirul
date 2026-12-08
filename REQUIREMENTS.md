@@ -135,3 +135,7 @@ See PROGRESS.md, TESTING.md, HANDOVER.md and RELEASE_GATES.md for exact-source l
 
 ## v0.39 partial checkpoint — 2026-12-06
 See PROGRESS.md, TESTING.md, HANDOVER.md and RELEASE_GATES.md for exact job evidence and blockers. Source 1024270 snapshots root-private lab staging before UCI parsing/publication, adds native revocation retry regression and splits guest reboot failure assertions; no topology activation, no deadline relaxation, no schema/UI/dependency changes. Actual 10a66c1 host/network/native userspace/cold boot passed; stock warm failed after exact rollback, integrated still pending; v0.37 signed inert image verified 11.1047 MiB. Local extracted snapshot and SQLite harnesses passed; exact-source v0.39 CI failed twice with absent logs/steps, not verified. Production-safe staging, topology-aware orchestration, integrated reboot and spare hardware release gates remain open. Production router untouched and flash not authorized.
+
+## Owner-approved calendar date presentation — 2026-12-08
+
+Display dates throughout the final UI as DD/MM/YYYY (e.g. 08/12/2026). Retain ISO YYYY-MM-DD for storage, API, billing calculations and machine-readable CSV. Reject invalid calendar dates on input; never infer ambiguous legacy localized timestamps. Prototype change verified in job 147489031677, merge 6edc7e395f61b39abc64bb2791799b67182f6976. Final integrated UI and browser validation remain pending.
