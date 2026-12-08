@@ -2,12 +2,31 @@
 # This file may ONLY execute inside the disposable, NIC-less x86 QEMU image.
 set -eu
 stage=guard
-trap 'rc=$?; [ "$rc" = 0 ] || echo "FAIL: guest stage $stage"' EXIT
+trap 'rc=$?; if [ "$rc" != 0 ]; then echo "FAIL: guest stage $stage"; case "$stage" in web-start-*|reboot-web-procd) web_diagnostics || :;; esac; fi' EXIT
 [ "$(uname -m)" = x86_64 ] && [ -f /root/.netflow-qemu-fixture ] || exit 1
 # Some OpenWrt x86 kernels omit DMI sysfs; require hypervisor or QEMU DMI.
 { grep -q hypervisor /proc/cpuinfo || grep -Eiq 'QEMU|Standard PC' /sys/class/dmi/id/product_name 2>/dev/null; } || exit 1
 [ "$(readlink /proc/1/exe)" = /sbin/procd ] || { echo 'FAIL: PID 1 is not native procd'; exit 1; }
 echo 'PASS: disposable QEMU guest and native procd PID 1 verified'
+# Failure-only, fixed labels; never print credentials, configuration or ubus argv.
+web_probe(){
+ label=$1
+ shift
+ if "$@" >/dev/null 2>&1; then echo "DIAG: $label ok"; else echo "DIAG: $label failed"; fi
+}
+web_diagnostics(){
+ web_probe release-marker test -f /etc/netflow/release-enabled
+ web_probe identity-check /usr/libexec/netflow-candidate/provision --check
+ web_probe admin-cgi test -x /usr/share/netflow-candidate/www/admin/cgi-bin/netflow-admin
+ web_probe portal-cgi test -x /usr/share/netflow-candidate/www/portal/cgi-bin/netflow-portal
+ web_probe firewall-preflight sh -c '. /usr/share/netflow-candidate/integration/netflow-preflight.sh && nf_preflight /sbin/uci /usr/share/nftables.d /usr/share/netflow-candidate/integration/fw4'
+ web_probe admin-address sh -c "ip -4 addr show br-lan | grep -Fq '192.168.1.1/24'"
+ web_probe portal-address sh -c "ip -4 addr show br-subscriber | grep -Fq '10.77.30.1/24'"
+ web_probe stock-disabled sh -c 'for link in /etc/rc.d/S*uhttpd; do [ ! -e "$link" ] && [ ! -L "$link" ] || exit 1; done'
+ web_probe stock-not-running sh -c 'stock=$(ubus call service list "{\"name\":\"uhttpd\"}") || exit 1; rc=0; printf "%s\n" "$stock" | grep -Eq "\"running\"[[:space:]]*:[[:space:]]*true" || rc=$?; [ "$rc" = 1 ]'
+ web_probe web-two-running sh -c 'state=$(ubus call service list "{\"name\":\"netflow-web\"}") || exit 1; [ "$(printf "%s\n" "$state" | grep -c "\"running\": true")" = 2 ]'
+ web_probe web-process pidof uhttpd
+}
 wait_web(){
  for i in $(seq 1 25); do
   ubus call service list '{"name":"netflow-web"}' > /tmp/netflow-service.json
@@ -203,9 +222,11 @@ EOF
  assert_restored
  [ "$(pidof tx-watchdog)" != "$old_tx" ]
  echo 'PASS: actual procd respawn recovered unconfirmed five-file transaction'
- stage=web-start
+ stage=web-start-init
  /etc/init.d/netflow-web start
+ stage=web-start-readiness
  wait_web
+ stage=web-start-pid
  old="$(pidof uhttpd)"
  stage=web-restart
  /etc/init.d/netflow-web restart
