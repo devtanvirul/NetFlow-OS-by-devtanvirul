@@ -124,6 +124,31 @@ class DownloadTest(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertEqual(trace, [])
 
+    def test_cached_corrupt_archive_is_replaced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / 'cache'
+            (cache / 'archives').mkdir(parents=True)
+            (cache / 'archives/archive').write_bytes(b'abcxyz')
+            curl = root / 'curl'
+            curl.write_text(MOCK)
+            curl.chmod(0o700)
+            trace = root / 'trace'
+            env = dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'],
+                       NF_DL_CACHE=str(cache), MODE='resume', TRACE=str(trace))
+            args = ['sh', '-ec', '. "$1"; fetch_cached_archive "$2" "$3" 6 "$4"',
+                    'fixture', str(HELPER), 'https://invalid.example/archive',
+                    str(root / 'archive'), DIGEST]
+            subprocess.run(args, env=env, check=True, capture_output=True, timeout=5)
+            self.assertEqual((root / 'archive').read_bytes(), DATA)
+            self.assertEqual((cache / 'archives/archive').read_bytes(), DATA)
+            self.assertEqual(trace.read_text().splitlines(), ['0', '3'])
+            (root / 'archive').unlink()
+            subprocess.run(args, env=dict(env, MODE='unused'), check=True,
+                           capture_output=True, timeout=5)
+            self.assertEqual((root / 'archive').read_bytes(), DATA)
+            self.assertEqual(trace.read_text().splitlines(), ['0', '3'])
+
     def test_complete_partial_verified(self):
         self.assertEqual(self.run_fixture('unused', partial=DATA), (0, DATA, None, []))
         rc, final, _, trace = self.run_fixture('unused', partial=b'abcxyz')

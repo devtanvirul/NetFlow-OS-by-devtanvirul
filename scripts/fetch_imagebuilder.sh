@@ -63,9 +63,41 @@ fetch_pinned_archive() (
     echo 'FAIL: pinned archive retry budget exhausted' >&2
     exit 1
 )
+# Cache only build-host data. Re-verify cached archives against the original
+# pin before reuse; never trust a cache entry or symlink on its own.
+fetch_cached_archive() (
+    url=$1; dest=$2; size=$3; digest=$4; mode=${5:-exact}
+    if [ -z "${NF_DL_CACHE:-}" ]; then
+        fetch_pinned_archive "$url" "$dest" "$size" "$digest" "$mode"
+        exit $?
+    fi
+    mkdir -p "$NF_DL_CACHE/archives"
+    [ ! -L "$NF_DL_CACHE" ] && [ ! -L "$NF_DL_CACHE/archives" ] || exit 1
+    cached=$NF_DL_CACHE/archives/${dest##*/}
+    [ ! -L "$cached" ] && [ ! -L "$cached.part" ] || exit 1
+    if [ -e "$cached" ] && ! verify_pinned_archive "$cached" "$size" "$digest" "$mode"; then
+        [ -f "$cached" ] || exit 1
+        echo "Removing corrupt cached archive: ${cached##*/}"
+        rm -f -- "$cached" || exit 1
+    fi
+    if [ -e "$cached.part" ] && [ -f "$cached.part" ]; then
+        n=$(wc -c < "$cached.part") || exit 1
+        if [ "$n" -gt "$size" ] || { [ "$n" -eq "$size" ] && ! verify_pinned_archive "$cached.part" "$size" "$digest" "$mode"; }; then
+            rm -f -- "$cached.part" || exit 1
+        fi
+    fi
+    fetch_pinned_archive "$url" "$cached" "$size" "$digest" "$mode" || exit 1
+    verify_pinned_archive "$cached" "$size" "$digest" "$mode" || exit 1
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        verify_pinned_archive "$dest" "$size" "$digest" "$mode" || exit 1
+    else
+        ln "$cached" "$dest" || cp -- "$cached" "$dest" || exit 1
+    fi
+    verify_pinned_archive "$dest" "$size" "$digest" "$mode"
+)
 fetch_cudy_imagebuilder() (
     name=openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
     base=https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic
-    fetch_pinned_archive "$base/$name" "$1/$name" 577457793 \
+    fetch_cached_archive "$base/$name" "$1/$name" 577457793 \
         8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83
 )

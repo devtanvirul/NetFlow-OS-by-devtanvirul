@@ -8,7 +8,7 @@ on:
       - 'tests/test_imagebuilder_download.py'
       - '.github/workflows/openwrt-sdk.yml'
   push:
-    branches: [main, imagebuilder-download]
+    branches: [main, imagebuilder-download, qa-download-cache]
     paths:
       - 'src/**'
       - 'db/**'
@@ -43,11 +43,38 @@ jobs:
           sh -n scripts/build_openwrt.sh
           sh -n scripts/fetch_imagebuilder.sh
           python3 -m unittest discover -s tests -p test_imagebuilder_download.py -v
+      - name: Restore pinned download cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/netflow-dl-cache
+          key: netflow-25.12.6-filogic-download-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: netflow-25.12.6-filogic-download-v1-
       - name: Build candidate APK and experimental inert image (no deployment)
         env:
           NF_BUILD_IMAGE: "1"
           NF_EVIDENCE_DIR: ${{ runner.temp }}/netflow-image-evidence
-        run: sh scripts/build_openwrt.sh
+          NF_DL_CACHE: ${{ runner.temp }}/netflow-dl-cache
+          NF_SOURCE_EVIDENCE_DIR: ${{ runner.temp }}/netflow-source-evidence
+        shell: bash
+        run: |
+          set -o pipefail
+          sh scripts/build_openwrt.sh 2>&1 | tee "$RUNNER_TEMP/netflow-build.log"
+      - name: Save download cache (including resumable untrusted partial archives)
+        if: always() && !cancelled()
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/netflow-dl-cache
+          key: netflow-25.12.6-filogic-download-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Retain full build log and source checksums
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netflow-build-log-and-source-hashes
+          path: |
+            ${{ runner.temp }}/netflow-build.log
+            ${{ runner.temp }}/netflow-source-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain image report and manifest only (not a firmware release)
         if: success()

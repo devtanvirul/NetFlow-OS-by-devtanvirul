@@ -1,3 +1,10 @@
+## QA stage 1 — download cache and source prefetch review (2026-12-09)
+
+- Candidate review only: separate pinned source `make download` with three attempts, native source mirror/hash rules, persistent runner cache of SDK/ImageBuilder archives and source dl, corrupt cached archive replacement, independent source SHA256 list, full build log artifact. Existing ImageBuilder path retained. No release artifact or activation. New fixture covers corrupt cache replacement and verified reuse; no PASS claimed until CI executes.
+- Previous PR #16 ARM64 run 48124044464 was still in progress at inspection; new branch build tests changed acquisition path, not the same source. Stage 2 follows stage 1: collect distinct serial logs, grub.cfg/cmdline, disk IDs and mounts, reset/QMP evidence; root cause unproven. Current guest is x86_64 BIOS ext4, not ARM64 UEFI. Require actual 10 cold and 10 same-process warm boots after fix, then openNDS lifecycle and full regression. No production contact or flash. No final BIN SHA yet.
+
+---
+
 ## Pinned archive transport recovery candidate — 2026-12-08
 
 - MAC PR #15 exact e22a70be58ad9b76e6fe05c9cec07840817a0c66 host and nft run 48106819684 both SUCCESS (123 Python, 11 UI, real kernel tests); native browser still unverified. PR #16 exact 81a6146d8c0d89cf695eefbe558f7249e3a3abe4 host/network 48113304577 SUCCESS, native integrated 48113304414 failed before SDK extraction: curl 28 twice and HTTP/2 error 92, so no new startup diagnostic. Main ARM64 SDK run 48105181389 failed before ImageBuilder verification, 113987201 bytes remaining after five progressing attempts; no BIN. Previously verified stock warm reboot remains distinct from integrated reboot.

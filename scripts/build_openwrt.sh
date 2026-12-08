@@ -41,7 +41,7 @@ fi
 # Both SDK targets use the same pinned, bounded HTTPS resume policy.
 . "$root/scripts/fetch_imagebuilder.sh"
 sdk_digest=$(head -n 1 "$work/verified.sums" | cut -d ' ' -f 1)
-fetch_pinned_archive "$base/$sdk" "$work/$sdk" 2147483648 "$sdk_digest" bounded
+fetch_cached_archive "$base/$sdk" "$work/$sdk" 2147483648 "$sdk_digest" bounded
 (cd "$work"; head -n 1 verified.sums | sha256sum -c -; mkdir sdk; tar --zstd -xf "$sdk" -C sdk --strip-components=1)
 cd "$work/sdk"
 # The SDK supplies release feed references. Refuse moving branches for the
@@ -53,19 +53,29 @@ cat feeds.conf
 for feed in base packages; do git -C "feeds/$feed" rev-parse HEAD; done
 # Use the upstream 11.2.0 recipe from the exact verified commit, not the old routing feed.
 sh "$root/scripts/fetch_opennds.sh" "$work/opennds-src"
-mkdir -p package/opennds dl
-git -C "$work/opennds-src" archive --format=tar --prefix=openNDS-11.2.0/ HEAD | gzip -n > dl/opennds-11.2.0.tar.gz
-hash=$(sha256sum dl/opennds-11.2.0.tar.gz | cut -d ' ' -f 1)
+source_dl=${NF_DL_CACHE:+$NF_DL_CACHE/dl}
+source_dl=${source_dl:-$PWD/dl}
+mkdir -p package/opennds "$source_dl"
+[ ! -L "$source_dl" ] || exit 1
+# Reject non-regular cached entries; source checksums are enforced by the
+# pinned SDK download rules. Always regenerate openNDS from the pinned commit.
+if find "$source_dl" -mindepth 1 -maxdepth 1 ! -type f -print | grep -q .; then
+    echo 'FAIL: unexpected non-regular source cache entry'; exit 1
+fi
+git -C "$work/opennds-src" archive --format=tar --prefix=openNDS-11.2.0/ HEAD > "$work/opennds.tar"
+gzip -n -c "$work/opennds.tar" > "$work/opennds-11.2.0.tar.gz"
+mv -f "$work/opennds-11.2.0.tar.gz" "$source_dl/opennds-11.2.0.tar.gz"
+hash=$(sha256sum "$source_dl/opennds-11.2.0.tar.gz" | cut -d ' ' -f 1)
 sed "s/^PKG_HASH:=.*/PKG_HASH:=$hash/" "$work/opennds-src/linux_openwrt/opennds/Makefile" > package/opennds/Makefile
 grep -Fx 'PKG_VERSION:=11.2.0' package/opennds/Makefile
 grep -Fx 'PKG_RELEASE:=1' package/opennds/Makefile
-sha256sum dl/opennds-11.2.0.tar.gz
+sha256sum "$source_dl/opennds-11.2.0.tar.gz"
 python3 "$root/scripts/openwrt_stage.py" stage "$root" package/netflow-core-candidate
 # SDK defaults select every package and delete build directories after compile.
 # Retain ABI config, deselect broad package defaults, preserve ELF for inspection.
 python3 "$root/scripts/openwrt_stage.py" config .config --opennds > .config.netflow
 mv .config.netflow .config
-make defconfig
+make defconfig DL_DIR="$source_dl"
 grep -qx 'CONFIG_PACKAGE_netflow-core-candidate=m' .config
 grep -qx 'CONFIG_PACKAGE_opennds=m' .config
 for key in ALL ALL_NONSHARED ALL_KMODS AUTOREMOVE; do
@@ -74,7 +84,25 @@ done
 grep -E '^CONFIG_PACKAGE_.*=[ym]$' .config
 core_version=$(sed -n 's/^PKG_VERSION:=//p' package/netflow-core-candidate/Makefile)
 printf '%s\n' "$core_version" | grep -Eq '^[0-9]+\.[0-9]+$'
-make -j2 package/netflow-core-candidate/compile V=s
+# Separate source acquisition from compilation. The SDK's pinned recipes
+# validate existing/downloaded files and retry their upstream source mirrors.
+download_ok=0
+for attempt in 1 2 3; do
+    echo "SOURCE DOWNLOAD attempt $attempt/3: make -j2 download V=s"
+    if make -j2 download V=s DL_DIR="$source_dl"; then download_ok=1; break; fi
+    sleep 10
+done
+[ "$download_ok" = 1 ] || { echo 'FAIL: source download exhausted'; exit 1; }
+# Record independent hashes of actual source files and re-read them before compile.
+(cd "$source_dl"; find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$work/source-sha256.txt"
+test -s "$work/source-sha256.txt"
+(cd "$source_dl"; sha256sum -c "$work/source-sha256.txt")
+if [ -n "${NF_SOURCE_EVIDENCE_DIR:-}" ]; then
+    mkdir -p "$NF_SOURCE_EVIDENCE_DIR"
+    cp "$work/source-sha256.txt" "$NF_SOURCE_EVIDENCE_DIR/"
+fi
+echo 'PASS: SDK source download and local source SHA256 verification'
+make -j2 package/netflow-core-candidate/compile V=s DL_DIR="$source_dl"
 for bin in reconcile reconcile-nds admin-api portal-api bootstrap db-init provision setup-watchdog tx-watchdog; do
     elf=$(find build_dir -type f -path "*/netflow-core-candidate-$core_version/out/$bin" -print)
     [ -n "$elf" ] && [ -f "$elf" ]
@@ -93,7 +121,7 @@ sha256sum "$apk"
 wc -c "$apk"
 echo "PASS: release SDK candidate APK built; $machine musl ELF verified; not a deployable firmware"
 # Separate upstream package, not bundled or installed by the inert core.
-make -j2 package/opennds/compile V=s
+make -j2 package/opennds/compile V=s DL_DIR="$source_dl"
 for bin in opennds ndsctl; do
     elf=$(find build_dir -type f -path "*/openNDS-11.2.0/$bin" -print)
     [ -n "$elf" ] && [ -f "$elf" ]

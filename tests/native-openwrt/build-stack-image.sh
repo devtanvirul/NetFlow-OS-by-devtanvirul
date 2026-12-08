@@ -8,7 +8,7 @@ out=$(realpath -m "$5")
 name=openwrt-imagebuilder-25.12.6-x86-64.Linux-x86_64.tar.zst
 base=https://downloads.openwrt.org/releases/25.12.6/targets/x86/64
 . "$root/scripts/fetch_imagebuilder.sh"
-fetch_pinned_archive "$base/$name" "$work/$name" 2147483648 \
+fetch_cached_archive "$base/$name" "$work/$name" 2147483648 \
     a792e29bd2233cda67a0823030bfb53c0b61fbb3836b2063e88adf89730d563b bounded
 (cd "$work"; echo "a792e29bd2233cda67a0823030bfb53c0b61fbb3836b2063e88adf89730d563b  $name" | sha256sum -c -)
 mkdir "$work/stack-builder"
