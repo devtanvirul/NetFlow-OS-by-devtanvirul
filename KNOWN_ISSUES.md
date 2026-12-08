@@ -1,3 +1,11 @@
+## Independently verified archive cache candidate — 2026-12-09
+
+- Exact d06da071a10a271cfada00159c217c16f5c2950d host/nft 48124044533 SUCCESS (123 Python/11 UI); native integrated 48124044484 job 147682108784 actual logs show both x86 archive transfers succeeded, musl lab built, initial procd and guarded recovery passed, then original same-process warm reboot failed at GRUB handoff/240-second console timeout, before startup diagnostic stage. Not a download failure this time. ARM64 48124044464 job 147682108115 still active at observation. MAC PR #15 host/nft passed; native browser remains open.
+- New build-host-only archive caching: independently restore/download, SHA256 verify and save each of four upstream archives BEFORE compilation, exact digest-specific cache keys, pinned cache action v4.2.3, no fallback keys or unverified cached input. Cudy exact size retained, SDK bounds retained. Cached inputs reverified before and after staging; absent/invalid configured cache fails closed. No keys, DB, generated APKs or runtime data cached. PR cache visibility is scoped by GitHub; main may need first fill, evictions possible, incomplete transfers not persisted. No guest deadlines or release gates changed. New cache fixture tests added, CI not yet run. Separate review branch based on PR #16 to avoid retriggering an already-active ARM build; integrate only after active build resolves. No production contact or flash authorization.
+- Next: verify cache fixtures and actual restore/save behavior, inspect ARM completion, consolidate candidate branches without redundant builds, continue mandatory warm reboot and startup diagnostics. No final BIN claim.
+
+---
+
 ## Pinned archive transport recovery candidate — 2026-12-08
 
 - MAC PR #15 exact e22a70be58ad9b76e6fe05c9cec07840817a0c66 host and nft run 48106819684 both SUCCESS (123 Python, 11 UI, real kernel tests); native browser still unverified. PR #16 exact 81a6146d8c0d89cf695eefbe558f7249e3a3abe4 host/network 48113304577 SUCCESS, native integrated 48113304414 failed before SDK extraction: curl 28 twice and HTTP/2 error 92, so no new startup diagnostic. Main ARM64 SDK run 48105181389 failed before ImageBuilder verification, 113987201 bytes remaining after five progressing attempts; no BIN. Previously verified stock warm reboot remains distinct from integrated reboot.

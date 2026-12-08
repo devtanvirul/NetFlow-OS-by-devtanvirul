@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/build_openwrt.sh'
       - 'scripts/fetch_imagebuilder.sh'
+      - 'scripts/prepare_openwrt_archive.sh'
       - 'tests/test_imagebuilder_download.py'
       - '.github/workflows/openwrt-sdk.yml'
   push:
@@ -16,6 +17,7 @@ on:
       - 'scripts/build_openwrt.sh'
       - 'scripts/build_candidate_image.sh'
       - 'scripts/fetch_imagebuilder.sh'
+      - 'scripts/prepare_openwrt_archive.sh'
       - 'tests/test_imagebuilder_download.py'
       - 'scripts/firmware_report.py'
       - 'scripts/fetch_opennds.sh'
@@ -42,10 +44,40 @@ jobs:
           sh -n scripts/build_candidate_image.sh
           sh -n scripts/build_openwrt.sh
           sh -n scripts/fetch_imagebuilder.sh
+          sh -n scripts/prepare_openwrt_archive.sh
           python3 -m unittest discover -s tests -p test_imagebuilder_download.py -v
+      - name: Restore pinned arm-imagebuilder archive
+        id: cache_arm_imagebuilder
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/netflow-archives/openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
+          key: netflow-openwrt-archive-v1-8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83
+      - name: Verify or download arm-imagebuilder archive
+        run: sh scripts/prepare_openwrt_archive.sh arm-imagebuilder "$RUNNER_TEMP/netflow-archives"
+      - name: Save verified arm-imagebuilder archive before compilation
+        if: steps.cache_arm_imagebuilder.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/netflow-archives/openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
+          key: netflow-openwrt-archive-v1-8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83
+      - name: Restore pinned arm-sdk archive
+        id: cache_arm_sdk
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/netflow-archives/openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          key: netflow-openwrt-archive-v1-1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e
+      - name: Verify or download arm-sdk archive
+        run: sh scripts/prepare_openwrt_archive.sh arm-sdk "$RUNNER_TEMP/netflow-archives"
+      - name: Save verified arm-sdk archive before compilation
+        if: steps.cache_arm_sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/netflow-archives/openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+          key: netflow-openwrt-archive-v1-1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e
       - name: Build candidate APK and experimental inert image (no deployment)
         env:
           NF_BUILD_IMAGE: "1"
+          NF_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/netflow-archives
           NF_EVIDENCE_DIR: ${{ runner.temp }}/netflow-image-evidence
         run: sh scripts/build_openwrt.sh
 

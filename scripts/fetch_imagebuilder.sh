@@ -63,9 +63,25 @@ fetch_pinned_archive() (
     echo 'FAIL: pinned archive retry budget exhausted' >&2
     exit 1
 )
+# Cache inputs are public upstream archives only. Reverify before each use.
+# A configured cache is mandatory for that build; never silently accept corruption.
+stage_pinned_archive() (
+    if [ -z "${NF_ARCHIVE_CACHE_DIR:-}" ] || [ -e "$2" ] || [ -L "$2" ]; then
+        fetch_pinned_archive "$@"
+        exit $?
+    fi
+    [ -d "$NF_ARCHIVE_CACHE_DIR" ] && [ ! -L "$NF_ARCHIVE_CACHE_DIR" ] || exit 1
+    cached="$NF_ARCHIVE_CACHE_DIR/${2##*/}"
+    verify_pinned_archive "$cached" "$3" "$4" "${5:-exact}" || {
+        echo 'FAIL: missing or invalid pinned cache archive' >&2; exit 1;
+    }
+    # Work directory is private and disposable; no cached data is executed here.
+    (umask 077; set -C; cat "$cached" > "$2") || exit 1
+    verify_pinned_archive "$2" "$3" "$4" "${5:-exact}"
+)
 fetch_cudy_imagebuilder() (
     name=openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
     base=https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic
-    fetch_pinned_archive "$base/$name" "$1/$name" 577457793 \
+    stage_pinned_archive "$base/$name" "$1/$name" 577457793 \
         8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83
 )

@@ -41,7 +41,7 @@ fi
 # Both SDK targets use the same pinned, bounded HTTPS resume policy.
 . "$root/scripts/fetch_imagebuilder.sh"
 sdk_digest=$(head -n 1 "$work/verified.sums" | cut -d ' ' -f 1)
-fetch_pinned_archive "$base/$sdk" "$work/$sdk" 2147483648 "$sdk_digest" bounded
+stage_pinned_archive "$base/$sdk" "$work/$sdk" 2147483648 "$sdk_digest" bounded
 (cd "$work"; head -n 1 verified.sums | sha256sum -c -; mkdir sdk; tar --zstd -xf "$sdk" -C sdk --strip-components=1)
 cd "$work/sdk"
 # The SDK supplies release feed references. Refuse moving branches for the

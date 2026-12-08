@@ -69,6 +69,26 @@ class DownloadTest(unittest.TestCase):
                     part.read_bytes() if part.exists() else None,
                     trace.read_text().splitlines() if trace.exists() else [])
 
+    def test_cached_archive_staging(self):
+        for data, ok in [(DATA, True), (b'abcxyz', False), (None, False)]:
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                cache = root / 'cache'
+                cache.mkdir()
+                dest = root / 'archive'
+                if data is not None:
+                    (cache / dest.name).write_bytes(data)
+                env = dict(os.environ, NF_ARCHIVE_CACHE_DIR=str(cache))
+                result = subprocess.run(
+                    ['sh', '-ec', '. "$1"; stage_pinned_archive "$2" "$3" 6 "$4"',
+                     'fixture', str(HELPER), 'https://invalid.example/archive', str(dest), DIGEST],
+                    env=env, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode == 0, ok)
+                self.assertEqual(dest.exists(), ok)
+                if ok:
+                    self.assertEqual(dest.read_bytes(), DATA)
+                    self.assertEqual((cache / dest.name).read_bytes(), DATA)
+
     def test_resume_after_timeout(self):
         self.assertEqual(self.run_fixture('resume'), (0, DATA, None, ['0', '3']))
 
