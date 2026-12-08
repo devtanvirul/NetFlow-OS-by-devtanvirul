@@ -1,0 +1,23 @@
+name: NetFlow archive cache transport regression
+on:
+  push:
+    branches: [firmware-archive-cache]
+    paths:
+      - 'scripts/fetch_imagebuilder.sh'
+      - 'scripts/build_openwrt.sh'
+      - 'tests/test_imagebuilder_download.py'
+      - '.github/workflows/firmware-archive-cache-test.yml'
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sh -n scripts/fetch_imagebuilder.sh
+          sh -n scripts/build_openwrt.sh
+          python3 tests/test_imagebuilder_download.py -v

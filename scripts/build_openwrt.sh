@@ -42,7 +42,7 @@ if [ "$lab" = 0 ]; then
     . "$root/scripts/fetch_imagebuilder.sh"
     # The SDK digest is pinned above; its byte length is not. Bound the
     # transfer to 2 GiB and reuse the existing HTTPS resume policy.
-    fetch_pinned_archive "$base/$sdk" "$work/$sdk" 2147483648 \
+    fetch_cached_archive "$base/$sdk" "$work/$sdk" 2147483648 \
         1c04ac47bdfc361d6aab299eb520d570e368013dedcb8d29cf39dc7168ae642e bounded
 else
     fetch "$sdk"

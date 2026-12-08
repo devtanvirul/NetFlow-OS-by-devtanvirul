@@ -60,9 +60,32 @@ fetch_pinned_archive() (
     echo 'FAIL: pinned archive retry budget exhausted' >&2
     exit 1
 )
+# Optional CI-only cache contains upstream archives and partial downloads,
+# never SDK extracted files, generated keys, packages or customer state.
+# Recheck the pinned digest on every use, including cache hits.
+fetch_cached_archive() (
+    archive=$2
+    cache=${NF_ARCHIVE_CACHE_DIR:-}
+    if [ -z "$cache" ] || [ -e "$archive" ] || [ -L "$archive" ]; then
+        fetch_pinned_archive "$@"
+        exit $?
+    fi
+    case "$cache" in /*) ;; *) exit 1;; esac
+    [ ! -L "$cache" ] || exit 1
+    if [ ! -e "$cache" ]; then
+        mkdir -m 700 "$cache" || exit 1
+    fi
+    [ -d "$cache" ] && [ -O "$cache" ] || exit 1
+    cached="$cache/${archive##*/}"
+    [ "$cached" != "$archive" ] || exit 1
+    fetch_pinned_archive "$1" "$cached" "$3" "$4" "${5:-exact}" || exit 1
+    # Copy only verified archive bytes into the disposable work directory.
+    cp --reflink=auto -- "$cached" "$archive" || exit 1
+    verify_pinned_archive "$archive" "$3" "$4" "${5:-exact}"
+)
 fetch_cudy_imagebuilder() (
     name=openwrt-imagebuilder-25.12.6-mediatek-filogic.Linux-x86_64.tar.zst
     base=https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic
-    fetch_pinned_archive "$base/$name" "$1/$name" 577457793 \
+    fetch_cached_archive "$base/$name" "$1/$name" 577457793 \
         8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83
 )

@@ -37,11 +37,26 @@ jobs:
           sh -n scripts/build_openwrt.sh
           sh -n scripts/fetch_imagebuilder.sh
           python3 -m unittest discover -s tests -p test_imagebuilder_download.py -v
+      - name: Restore pinned upstream archive download cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/netflow-upstream-archives
+          key: netflow-25.12.6-filogic-8ce0da1e-1c04ac47-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            netflow-25.12.6-filogic-8ce0da1e-1c04ac47-v1-
       - name: Build candidate APK and experimental inert image (no deployment)
         env:
           NF_BUILD_IMAGE: "1"
+          NF_ARCHIVE_CACHE_DIR: ${{ runner.temp }}/netflow-upstream-archives
           NF_EVIDENCE_DIR: ${{ runner.temp }}/netflow-image-evidence
         run: sh scripts/build_openwrt.sh
+
+      - name: Save upstream archive progress even after transfer failure
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/netflow-upstream-archives
+          key: netflow-25.12.6-filogic-8ce0da1e-1c04ac47-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Retain image report and manifest only (not a firmware release)
         if: success()

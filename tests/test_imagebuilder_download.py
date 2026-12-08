@@ -63,6 +63,43 @@ class DownloadTest(unittest.TestCase):
                     part.read_bytes() if part.exists() else None,
                     trace.read_text().splitlines() if trace.exists() else [])
 
+    def test_cache_reuse_and_partial_resume(self):
+        for seed, filename, expected in ((DATA,'archive',[]),(b'abc','archive.part',['3'])):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as temp:
+                root=Path(temp)
+                cache=root/'cache';cache.mkdir(mode=0o700)
+                (cache/filename).write_bytes(seed)
+                curl=root/'curl';curl.write_text(MOCK);curl.chmod(0o700)
+                trace=root/'trace'
+                env=dict(os.environ, PATH=str(root)+':'+os.environ['PATH'], MODE='resume',
+                         TRACE=str(trace), NF_ARCHIVE_CACHE_DIR=str(cache))
+                args=['sh','-ec','. "$1"; fetch_cached_archive https://invalid.example/archive "$2" 6 "$3"',
+                      'fixture',str(HELPER),str(root/'archive'),DIGEST]
+                subprocess.run(args,env=env,check=True,capture_output=True,timeout=5)
+                self.assertEqual((root/'archive').read_bytes(),DATA)
+                self.assertEqual((cache/'archive').read_bytes(),DATA)
+                self.assertEqual(trace.read_text().splitlines() if trace.exists() else [],expected)
+                (root/'archive').unlink()
+                (cache/'archive').write_bytes(b'abcxyz')
+                self.assertNotEqual(subprocess.run(args,env=env,capture_output=True,timeout=5).returncode,0)
+                self.assertFalse((root/'archive').exists())
+
+    def test_cache_preserves_partial_across_failed_invocations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);cache=root/'cache';cache.mkdir(mode=0o700)
+            (cache/'archive.part').write_bytes(b'abc')
+            curl=root/'curl';curl.write_text(MOCK);curl.chmod(0o700)
+            env=dict(os.environ,PATH=str(root)+':'+os.environ['PATH'],MODE='denied',
+                     TRACE=str(root/'trace'),NF_ARCHIVE_CACHE_DIR=str(cache))
+            args=['sh','-ec','. "$1"; fetch_cached_archive https://invalid.example/archive "$2" 6 "$3"',
+                  'fixture',str(HELPER),str(root/'archive'),DIGEST]
+            self.assertNotEqual(subprocess.run(args,env=env,capture_output=True,timeout=5).returncode,0)
+            self.assertEqual((cache/'archive.part').read_bytes(),b'abc')
+            self.assertFalse((root/'archive').exists())
+            env['MODE']='resume'
+            subprocess.run(args,env=env,check=True,capture_output=True,timeout=5)
+            self.assertEqual((root/'archive').read_bytes(),DATA)
+
     def test_resume_after_timeout(self):
         self.assertEqual(self.run_fixture('resume'), (0, DATA, None, ['0', '3']))
 
