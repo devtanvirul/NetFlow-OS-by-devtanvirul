@@ -1,3 +1,11 @@
+## Firmware checkpoint — 2026-12-09 (off-router)
+
+- Main source before this documentation checkpoint: 4fcd9259f816e84ba51948bd666ce8d4d617fed2. Combined portal/billing already integrated. PR #15 exact head e22a70be58ad9b76e6fe05c9cec07840817a0c66: host run 48106819684 jobs 147638460609 and 147638461368 SUCCESS; native C/staged compile, UI 11 pass/0 fail and real nft isolation, binding, revocation, guard, counters and process-fixture restart evidence observed. Native browser scope for this MAC change remains unqualified; do not merge yet.
+- PR #16 exact head d06da071a10a271cfada00159c217c16f5c2950d: host run 48124044533 jobs 147682108617/147682109309 SUCCESS. Integrated run 48124044484 job 147682108784 FAILURE: signed APKs, separate x86 stack image, procd watchdog recovery, web restart/fw4 reload and durable unconfirmed transaction passed; subsequent mandatory warm reboot timed out at 240s after GRUB reported Booting OpenWrt. Startup/openNDS diagnostics not qualified; do not substitute cold boot/KVM or extend deadlines. Earlier integrated run 48096488318 was cancelled.
+- Main SDK run 48105181389 job 147614870131 FAILED: pinned archive retry budget exhausted. PR #16 ARM64 SDK run 48124044464 job 147682108115 was in progress at inspection; no artifact listed. Do not duplicate active build. Next inspect its terminal status, artifact/hash/report and gate results; investigate mandatory warm reboot failure separately. No final BIN, no release or production contact/flash. Existing pending customer-editor, HTTPS/reconnect, guarded topology, target hardware and restore gates remain open. Preserve earlier verified scope and owner requirements.
+
+---
+
 ## Combined portal and billing host qualification passed — 2026-12-08
 
 - Exact review source 04fc84727a4661b5a98f23757f5ae975726b2fee run 48103982781 terminal SUCCESS; host job 147610585724 actual logs: 122 Python tests, native C and staged compile, 11 UI tests passed, zero UI failures. Real nft job 147610585283 SUCCESS: management/subscriber listener isolation, bound IPv4/default deny/revocation, heartbeat/guard, real counters and process-fixture restart. Fresh and restored v5 schema fixtures corrected, portal settings preserved. This qualifies host and isolated network scope only; does not establish native boot/hardware or activation.
