@@ -91,7 +91,7 @@ class BuildMetadata(unittest.TestCase):
             work = pathlib.Path(tmp)
             dst = work / 'package'
             s.stage(ROOT, dst)
-            for name in ('stage_audit.h', 'stage_security.h', 'stage_writer.h'):
+            for name in ('stage_audit.h', 'stage_security.h', 'stage_writer.h', 'personal_inventory.h', 'personal_inventory.c'):
                 self.assertEqual((dst/'src'/name).read_bytes(), (ROOT/'src'/name).read_bytes())
             self.assertFalse((dst/'src/labexec.h').exists())
             migrations = sorted((ROOT/'db').glob('*.sql'))

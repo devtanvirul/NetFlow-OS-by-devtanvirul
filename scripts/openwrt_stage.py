@@ -13,8 +13,8 @@ ARCH = "aarch64_cortex-a53"
 PROFILE = "cudy_wr3000s-v1"
 SDK = f"openwrt-sdk-{RELEASE}-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
 IMAGE = f"openwrt-{RELEASE}-mediatek-filogic-{PROFILE}-squashfs-sysupgrade.bin"
-MODULES = "admin_api auth billing bootstrap db_init config_journal setup_watchdog tx_watchdog enforce ledger nds_adapter neighbor netconfig network portal_api provision refresh runtime service_loop supervisor usage usage_buffer".split()
-HEADERS = "auth billing config_journal enforce ledger nds_adapter netconfig network refresh service_loop supervisor usage usage_buffer accounting_settings traffic_cache listener_policy stage_audit stage_security stage_writer".split()
+MODULES = "admin_api auth billing bootstrap db_init config_journal setup_watchdog tx_watchdog enforce ledger nds_adapter neighbor netconfig network personal_inventory portal_api provision refresh runtime service_loop supervisor usage usage_buffer".split()
+HEADERS = "auth billing config_journal enforce ledger nds_adapter netconfig network refresh service_loop supervisor usage usage_buffer accounting_settings traffic_cache listener_policy personal_inventory stage_audit stage_security stage_writer".split()
 INTEGRATION = ["netflow-setup-watchdog.init", "netflow-tx-watchdog.init", "netflow-tx-early.init", "netflow-early-guard.init", "netflow-db.init", "netflow-setup.sh", "netflow-wired-check.sh", "netflow-web.init", "netflow-reconcile.init", "netflow-policy-run.sh", "netflow-tx-guard.sh", "fw4/table-pre/90-netflow.nft", "fw4/chain-pre/forward/90-netflow.nft", "fw4/chain-pre/input/90-netflow.nft", "uhttpd-netflow.config", "netflow-preflight.sh", "opennds-netflow.config"]
 MIGRATIONS = ["001_initial.sql", "002_ledger.sql", "003_admin.sql", "004_auth.sql", "005_usage.sql", "006_accounting_settings.sql", "007_business_settings.sql", "008_setup_audit_index.sql", "009_setup_generation_index.sql"]
 

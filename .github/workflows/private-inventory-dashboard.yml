@@ -1,0 +1,31 @@
+name: NetFlow private inventory management integration
+on:
+  push:
+    branches: [private-inventory-dashboard]
+    paths:
+      - 'src/admin_api.c'
+      - 'src/personal_inventory.*'
+      - 'ui/accounting/**'
+      - 'packaging/openwrt/native.mk'
+      - 'scripts/openwrt_stage.py'
+      - 'tests/**'
+      - '.github/workflows/private-inventory-dashboard.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential pkg-config libsqlite3-dev libjson-c-dev libssl-dev iproute2 util-linux
+      - name: Affected CGI, UI and SDK staging closure
+        run: |
+          set -euo pipefail
+          python3 tests/test_admin_api.py -v
+          sudo unshare --net -- python3 tests/native-openwrt/personal_inventory_api.py
+          node --test tests/test_accounting_ui.mjs
+          python3 tests/test_openwrt_stage.py -v

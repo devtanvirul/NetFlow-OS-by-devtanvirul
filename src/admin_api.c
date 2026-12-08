@@ -12,6 +12,7 @@
 #include "billing.h"
 #include "auth.h"
 #include "ledger.h"
+#include "personal_inventory.h"
 #include "accounting_settings.h"
 #include "traffic_cache.h"
 #include "listener_policy.h"
@@ -283,6 +284,36 @@ int main(void){
   out=json_object_new_object();DB(out);
   for(int i=0;i<3;i++){const unsigned char *v=sqlite3_column_text(s,i);DB(v);json_object_object_add(out,sqlite3_column_name(s,i),json_object_new_string((const char*)v));}
   json_object_object_add(out,"default_fee_minor",json_object_new_int64(sqlite3_column_int64(s,3)));
+  status=200;goto done;
+ }
+ if(!strcmp(path,"/devices/personal")){
+  if(write){status=405;goto done;}
+  if(!admin){status=403;goto done;}
+  /* Release the read transaction before the bounded kernel observation.
+     Reauthenticate after it before returning private inventory. */
+  sqlite3_finalize(s);s=NULL;DB(sql(d,"COMMIT"));tx=0;
+  nf_personal_device rows[NF_PERSONAL_MAX];size_t count=0;
+  int available=nf_personal_inventory(rows,NF_PERSONAL_MAX,&count);
+  time_t finished=time(NULL);DB(finished>=now);
+  DB(sql(d,"BEGIN"));tx=1;
+  rc=authenticate(d,&s,actor,&admin,finished);
+  if(rc<=0){status=rc==0?401:500;goto done;}if(!admin){status=403;goto done;}
+  out=json_object_new_object();DB(out);
+  json_object *items=json_object_new_array();DB(items);
+  json_object_object_add(out,"items",items);
+  json_object_object_add(out,"state",json_object_new_string(available?"observed":"unavailable"));
+  if(available){
+   DB(count<=NF_PERSONAL_MAX);
+   for(size_t i=0;i<count;i++){
+    json_object *row=json_object_new_object();DB(row);
+    json_object_array_add(items,row);
+    json_object_object_add(row,"ip",json_object_new_string(rows[i].ip));
+    json_object_object_add(row,"mac",json_object_new_string(rows[i].mac));
+    json_object_object_add(row,"connection_type",json_object_new_string("unknown"));
+    json_object_object_add(row,"router",json_object_new_string("unknown"));
+   }
+   json_object_object_add(out,"observed_at",json_object_new_int64(finished));
+  }
   status=200;goto done;
  }
  if(!write&&!strcmp(path,"/traffic/snapshot")){

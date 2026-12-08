@@ -53,7 +53,7 @@ compile stage-writer tests/test_stage_writer.c; "$tmp/stage-writer"
 compile stage-audit tests/test_stage_audit.c -lsqlite3; "$tmp/stage-audit"
 compile stage-handoff tests/test_stage_handoff.c; "$tmp/stage-handoff"
 compile stage-audit-index tests/test_stage_audit_index.c -lsqlite3; "$tmp/stage-audit-index"
-compile admin-lab -DNF_NATIVE_UCI_LAB=1 src/admin_api.c src/billing.c src/auth.c src/ledger.c src/netconfig.c -lsqlite3 -ljson-c -lcrypto
+compile admin-lab -DNF_NATIVE_UCI_LAB=1 src/admin_api.c src/billing.c src/auth.c src/ledger.c src/netconfig.c src/personal_inventory.c -lsqlite3 -ljson-c -lcrypto
 sh -n tests/native-openwrt/run.sh
 sh -n tests/native-openwrt/stage-audit-regressions.sh
 
