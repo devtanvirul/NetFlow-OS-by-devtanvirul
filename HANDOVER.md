@@ -1,3 +1,11 @@
+## SDK transport regression status — 2026-12-08
+
+- Exact ARM64 review source 2a858605037c0f6e2b41b360fa482d9ebf5612ec [job 147346223328](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48028224707/job/147346223328): GitHub reports the shell syntax and download fixture step completed SUCCESS (includes nine unittest methods). Individual log lines not retrieved while job is active. Build/transfer step now running; no actual SDK transfer, final image report or size claimed.
+- Exact default x86 ImageBuilder source 40a1795ef086eb0ac6c1cdf8c3ec2140f44cd7fe [job 147344049745](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48027590383/job/147344049745): image build succeeded; same-process PC/TCG warm control still running. No boot pass claimed.
+- Both review heads unchanged; no duplicate builds, code changes or unaffected test reruns. Next actions remain the preceding checkpoint's terminal-result branches. Integrated warm reboot and final ARM64 qualification remain open. Production router, internet/ZeroTier and original private repository untouched.
+
+---
+
 ## ARM64 SDK transport checkpoint — 2026-12-08
 
 - ARM64 source 6f4f263bf14df7f005f185b4e6c666e6344bbc08 [job 147334109269](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48024634702/job/147334109269) completed FAILURE. Seven transport fixtures and shell syntax passed. Actual Cudy ImageBuilder transfer failed curl 18 on attempt 1, resumed at 504365056 bytes on attempt 2 and passed pinned SHA256. Subsequent SDK fetch failed curl 92 HTTP/2 PROTOCOL_ERROR before SDK extraction. No new firmware size or image qualification.
