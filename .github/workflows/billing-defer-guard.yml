@@ -1,0 +1,28 @@
+name: NetFlow guarded monthly deferral
+on:
+  push:
+    branches: [billing-defer-guard]
+    paths:
+      - 'src/ledger.*'
+      - 'src/billing.*'
+      - 'tests/test_defer_guard.c'
+      - 'tests/test_ledger.c'
+      - 'tests/test_deferred_native.c'
+      - '.github/workflows/billing-defer-guard.yml'
+permissions:
+  contents: read
+jobs:
+  defer-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Guard and affected ledger regression
+        run: |
+          set -euo pipefail
+          for test in test_defer_guard test_ledger test_deferred_native; do
+            cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/billing.c src/ledger.c src/network.c "tests/$test.c" -lsqlite3 -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
