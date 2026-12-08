@@ -1,3 +1,12 @@
+## Warm reboot diagnostic follow-up — 2026-12-08
+
+- Stock warm reboot remains FAILED on source 6308424; integrated and ARM64 SDK jobs still running at inspection. No release claim.
+- Reviewed installed QEMU version from actual job log (Ubuntu 8.2.2) and upstream v8.2.2 monitor/monitor.c: monitor_puts_locked emits CR before LF. Existing low_ram_pc CPU header regex rejected CRLF. A local minimal regex reproduction confirmed CRLF rejection, normalization restored CPU#0 detection and duplicate CPU headers remained rejected. Actual raw register line endings from the failed job were not captured; this is a confirmed parser weakness and plausible explanation of missing instruction bytes, not the reboot root cause.
+- Review branch [warm-boot-diagnostic](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/tree/warm-boot-diagnostic), commit e185135a7574e2d4fe19d3e7b9ebe2ef2f80368e: normalize CRLF only, add QMP socket-fixture CRLF regression with duplicate CPU/paging/moving-PC rejection, and branch-scoped CI. No runtime, UI, schema, 240-second deadline, same-process reboot, security or hardware gate changes.
+- [Targeted run 48015137367](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48015137367) queued at inspection; complete diagnostic unit suite and stock warm boot will run in isolation. No full suite or warm reboot success claimed. Do not merge the branch before inspecting results. If early boot timeout repeats, inspect actual bounded instruction sample and pinned image, then consider a controlled acceleration comparison; do not extend timeout or substitute cold reboot. Existing production read-only rule unchanged.
+
+---
+
 # Current public development checkpoint
 
 ## Public CI checkpoint — 2026-12-08 (partial, exact source 6308424d97d09f9b2f16780e8c197cbe6cd0ea34)
