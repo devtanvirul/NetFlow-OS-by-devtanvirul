@@ -1,3 +1,10 @@
+## Read-only grace billing quote review — 2026-12-08
+
+- Independent review branch billing-grace-quote implements trusted local nf_ledger_grace_quote in existing ledger module. Caller must authenticate/authorize customer and own a SQLite snapshot; only approved monthly account within its existing grace dates, one unposted renewal, configured fee plus signed posted ledger balance (deferred portion is already included, never added twice), credit offsets total. Read-only, no new HTTP route, no schema/dependency/authorization changes. Refuse invalid, blocked/archived, out-of-grace, inconsistent or over-budget history; no inferred multi-month charge. New isolated C assertions cover configured fee, exact grace boundaries, deferred subset, partial payments, credit, quote vs renewal, account isolation and inconsistent state. Targeted CI only; no test pass claimed yet. Real customer-specific HTTPS authentication and UI integration still pending.
+- Parallel exact sources: portal editable notice 1a8410aa66bc7a279a392b23a3f8cbc9b21e9ac8 run 48095945051 in progress; prior d10f696f359d6aa5aa843e78d3c92a8dce47162a nft job 147579584179 terminal SUCCESS, host 147579583617 in progress. Integrated diagnostic review 80b1cca11e41973f30126ca1532a23ab69495841 run 48096488318 in progress; ARM64 SDK 48088887368 in progress. No duplicate builds or merge without qualified evidence. Existing boot/openNDS blockers and all release gates remain. Production untouched; flash_authorized=false.
+
+---
+
 ## Verified real UCI private staging lab merged — 2026-12-08
 
 - Exact review source cf24274ffde16ad49eaddd1b4305c5f6af2135c1 [job 147467652673](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48063576947/job/147467652673) terminal SUCCESS. Actual logs confirm pinned OpenWrt 25.12.6 UCI extraction without boot and all six private batch/commit/readback cases: Ethernet DHCP, PPPoE and WISP, each with guest off/on. Exact section lists, radio-disabled baseline, isolated /etc/config canaries and empty delta checks passed. Synthetic clean baseline, not actual Cudy stock-default migration, live DHCP or production staging qualification.
