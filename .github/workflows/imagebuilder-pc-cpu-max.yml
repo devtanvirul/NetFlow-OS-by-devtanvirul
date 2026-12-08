@@ -1,0 +1,51 @@
+name: NetFlow default ImageBuilder PC CPU model diagnostic
+on:
+  push:
+    branches: [warm-boot-diagnostic]
+    paths:
+      - '.github/workflows/imagebuilder-pc-cpu-max.yml'
+      - 'tests/native-openwrt/stock_pc_cpu_max.py'
+permissions:
+  contents: read
+jobs:
+  imagebuilder-pc-cpu-max:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated ImageBuilder and VM tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential gawk gettext file wget curl zstd unzip rsync python3 python3-pexpect qemu-system-x86 seabios fdisk e2fsprogs
+      - name: Build default generic ext4 control without NetFlow or SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/nf-default-ib"
+          mkdir -p "$work/builder"
+          name=openwrt-imagebuilder-25.12.6-x86-64.Linux-x86_64.tar.zst
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 900 "https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/$name" -o "$work/$name"
+          (cd "$work"; echo "a792e29bd2233cda67a0823030bfb53c0b61fbb3836b2063e88adf89730d563b  $name" | sha256sum -c -)
+          tar --zstd -xf "$work/$name" -C "$work/builder" --strip-components=1
+          make -C "$work/builder" image PROFILE=generic BIN_DIR="$work/output"
+          mapfile -t images < <(find "$work/output" -type f -name '*-generic-ext4-combined.img.gz')
+          test "${#images[@]}" = 1
+          cp "${images[0]}" "$work/default.img.gz"
+          sha256sum "$work/default.img.gz"
+      - name: Same-process default ImageBuilder control with TCG CPU-model-only variation
+        run: |
+          qemu-system-x86_64 --version
+          /usr/bin/python3 -m py_compile tests/native-openwrt/stock_pc_cpu_max.py
+          /usr/bin/python3 - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import sys
+          sys.path.insert(0, 'tests/native-openwrt')
+          import stock_pc_cpu_max as control
+          image = pathlib.Path(os.environ['RUNNER_TEMP']) / 'nf-default-ib/default.img.gz'
+          control.URL = image.as_uri()
+          control.SHA = hashlib.sha256(image.read_bytes()).hexdigest()
+          print('DIAGNOSTIC ONLY: subsequent stock harness labels refer to the locally built default ImageBuilder image, not the published stock image.', flush=True)
+          control.main()
+          PY
