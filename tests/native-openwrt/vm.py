@@ -14,6 +14,10 @@ from vm_diagnostics import report as qmp_report
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 WARM=os.environ.get('NF_WARM_REBOOT')=='1'
 STACK=os.environ.get('NF_NATIVE_NDS_IMAGE_DIR')
+ACCEL=os.environ.get('NF_VM_ACCEL','tcg,thread=single')
+if ACCEL not in ('tcg,thread=single','kvm') or (ACCEL=='kvm' and (not WARM or STACK)):
+    raise RuntimeError('unsupported diagnostic acceleration mode')
+print('QEMU lab acceleration:',ACCEL,flush=True)
 if STACK and not WARM:raise RuntimeError('integrated native lab requires warm boot mode')
 URL='https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz'
 SHA='f8538784d0288b4133a99ac2a68443e4922ffde6343e80df56a5882364b9d499'
@@ -78,7 +82,7 @@ with tempfile.TemporaryDirectory() as t:
     reset_log=p/'qemu-reset.log'
     qmp_path=p/'qmp.sock'
     def boot():
-        return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel','tcg,thread=single','-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=240)
+        return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel',ACCEL,'-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=240)
     q=boot()
     def console():
         q.expect('Please press Enter to activate this console')

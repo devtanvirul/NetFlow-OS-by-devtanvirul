@@ -4,6 +4,7 @@ on:
     branches: [warm-boot-diagnostic]
     paths:
       - 'tests/native-openwrt/vm_diagnostics.py'
+      - 'tests/native-openwrt/vm.py'
       - 'tests/test_vm_diagnostics.py'
       - '.github/workflows/warm-diagnostic.yml'
 permissions:
@@ -17,7 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate complete QMP diagnostic unit suite
-        run: python3 -m unittest discover -s tests -p test_vm_diagnostics.py -v
+        run: |
+          python3 -m py_compile tests/native-openwrt/vm.py tests/native-openwrt/vm_diagnostics.py tests/test_vm_diagnostics.py
+          python3 -m unittest discover -s tests -p test_vm_diagnostics.py -v
   warm-stock:
     needs: diagnostic-regression
     runs-on: ubuntu-24.04
@@ -31,4 +34,26 @@ jobs:
       - name: Same-process warm reboot with unchanged assertions and deadline
         env:
           NF_WARM_REBOOT: "1"
+        run: /usr/bin/python3 tests/native-openwrt/vm.py
+
+  warm-kvm-comparison:
+    needs: diagnostic-regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated VM tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios python3-pexpect fdisk e2fsprogs build-essential libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Require usable KVM for comparison, no emulation fallback
+        run: |
+          test -c /dev/kvm
+          sudo chown root:$(id -gn) /dev/kvm
+          sudo chmod 0660 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Compare same stock warm reboot with KVM and unchanged security assertions
+        env:
+          NF_WARM_REBOOT: "1"
+          NF_VM_ACCEL: kvm
         run: /usr/bin/python3 tests/native-openwrt/vm.py

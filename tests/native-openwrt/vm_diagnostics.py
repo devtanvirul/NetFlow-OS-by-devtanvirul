@@ -38,8 +38,10 @@ def instruction_bytes(reply, pc):
     if not isinstance(reply, str):
         raise ValueError("invalid instruction sample")
     data = bytearray()
+    # QEMU 8.2.2 HWADDR_FMT_plx emits 16 hex digits without a 0x prefix.
+    # Retain exact contiguous address, byte count and all low-RAM gates.
     for line in reply.splitlines():
-        m = re.fullmatch(r'[ \t]*0x([0-9a-fA-F]{1,16}):[ \t]+((?:0x[0-9a-fA-F]{2}[ \t]*)+)', line)
+        m = re.fullmatch(r'[ \t]*((?:0x[0-9a-fA-F]{1,16}|[0-9a-fA-F]{16})):[ \t]+((?:0x[0-9a-fA-F]{2}[ \t]*)+)', line)
         if not m or int(m[1], 16) != pc + len(data):
             raise ValueError("invalid instruction sample address")
         data.extend(int(value, 16) for value in re.findall(r'0x([0-9a-fA-F]{2})', m[2]))

@@ -132,6 +132,22 @@ class QmpDiagnosticTest(unittest.TestCase):
         self.assertNotIn('instruction_sample', result)
         self.assertEqual(len(commands), 4)
 
+    def test_qemu_physical_address_format(self):
+        actual = self.BYTES.replace('0x000000000293d01e:', '000000000293d01e:').replace(
+            '0x000000000293d026:', '000000000293d026:').replace('\n', '\r\n')
+        self.assertEqual(instruction_bytes(actual, 0x0293d01e),
+                         '000102030405060708090a0b0c0d0e0f')
+        result, commands = self.early_exchange(self.EARLY, actual)
+        self.assertEqual(result['instruction_sample']['bytes'],
+                         '000102030405060708090a0b0c0d0e0f')
+        self.assertEqual(len(commands), 5)
+        for bad in (actual.replace('000000000293d026:', '000000000293d027:'),
+                    actual.replace('000000000293d01e:', '293d01e:'),
+                    actual.replace('0x00', '0x000'),
+                    '000000000293d01e: Cannot access memory\r\n'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                instruction_bytes(bad, 0x0293d01e)
+
     def test_instruction_response_validation(self):
         self.assertEqual(instruction_bytes(self.BYTES, 0x0293d01e),
                          '000102030405060708090a0b0c0d0e0f')
