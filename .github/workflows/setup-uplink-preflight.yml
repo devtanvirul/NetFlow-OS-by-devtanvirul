@@ -1,0 +1,29 @@
+name: NetFlow isolated uplink conflict preflight
+on:
+  push:
+    branches: [setup-uplink-preflight]
+    paths:
+      - 'src/netconfig.c'
+      - 'src/netconfig.h'
+      - 'tests/test_uplink_preflight.c'
+      - '.github/workflows/setup-uplink-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  uplink-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict compile and affected planner/preflight regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/netconfig.c tests/test_uplink_preflight.c -o "$RUNNER_TEMP/uplink-test"
+          "$RUNNER_TEMP/uplink-test"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/netconfig.c tests/test_netconfig.c -o "$RUNNER_TEMP/plan-test"
+          "$RUNNER_TEMP/plan-test"
+          cc -std=c99 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all -Isrc src/netconfig.c tests/test_uplink_preflight.c -o "$RUNNER_TEMP/uplink-ubsan"
+          "$RUNNER_TEMP/uplink-ubsan"
