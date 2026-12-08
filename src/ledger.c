@@ -29,7 +29,7 @@ static int exec(sqlite3 *db,const char *sql){return sqlite3_exec(db,sql,0,0,0)==
 #define I(i,v) do {if(sqlite3_bind_int64(s,i,v)!=SQLITE_OK)goto done;}while(0)
 #define T(i,v) do {if(sqlite3_bind_text(s,i,v,-1,SQLITE_TRANSIENT)!=SQLITE_OK)goto done;}while(0)
 #define FAIL(code) do {status=code;goto done;}while(0)
-nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledger_result *out){
+static nf_ledger_status apply(sqlite3 *db,const nf_ledger_request *r,const nf_date *expected,nf_ledger_result *out){
  if(!db||!r||!out||r->customer_id<=0||r->recorded_at<0||
  r->amount_minor<0||r->amount_minor>MONEY_MAX||r->months<0||r->months>120||r->undo_id<0||
  r->policy<NF_OVERDUE_UNSET||r->policy>NF_OVERDUE_SKIP||!token(r->key,1,64)||
@@ -39,10 +39,14 @@ nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledge
  (!strcmp(r->method,"cash")&&*r->reference)||
  (r->undo_id && (r->months||r->amount_minor||r->policy))||
  (!r->undo_id&&!r->months&&!r->amount_minor)||(!r->months&&r->policy))return NF_LEDGER_INVALID;
- char today[11],before[11],after[11],payload[256];
+ char today[11],before[11],after[11],payload[256],expected_text[11];
  if(!date_text(r->today,today))return NF_LEDGER_INVALID;
  int n=snprintf(payload,sizeof payload,"%"PRId64"|%"PRId64"|%"PRId64"|%d|%d|%s|%s|%s",
  r->customer_id,r->amount_minor,r->undo_id,r->months,r->policy,today,r->method,r->reference);
+ if(expected){
+  if(!date_text(*expected,expected_text)||r->months!=1||r->amount_minor||r->undo_id||r->policy!=NF_OVERDUE_UNSET)return NF_LEDGER_INVALID;
+  n=snprintf(payload,sizeof payload,"defer-v1|%"PRId64"|%s",r->customer_id,expected_text);
+ }
  if(n<0||(size_t)n>=sizeof payload)return NF_LEDGER_INVALID;
  int outer=!sqlite3_get_autocommit(db);
  if(!exec(db,"PRAGMA foreign_keys=ON")||!exec(db,outer?"SAVEPOINT nf_ledger":"BEGIN IMMEDIATE"))return NF_LEDGER_DB_ERROR;
@@ -62,6 +66,19 @@ nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledge
  if(strcmp((const char*)sqlite3_column_text(s,0),"monthly")||!read_date(s,3,&end))FAIL(NF_LEDGER_INVALID);
  fee=sqlite3_column_int64(s,1);anchor=sqlite3_column_int(s,2);extra=sqlite3_column_int(s,4);
  if(fee<0||fee>MONEY_MAX||!nf_cycle_advance(end,anchor,1,&next)||!nf_effective_end(end,extra,&old))FAIL(NF_LEDGER_INVALID);
+ if(expected){
+  if(cmp(end,*expected))FAIL(NF_LEDGER_CONFLICT);
+  if(!fee||cmp(next,r->today)<=0)FAIL(NF_LEDGER_POLICY_REQUIRED);
+  PREP("SELECT blocked,archived FROM customers WHERE id=?1");I(1,r->customer_id);
+  if(sqlite3_step(s)!=SQLITE_ROW)goto done;
+  if(sqlite3_column_type(s,0)!=SQLITE_INTEGER||sqlite3_column_type(s,1)!=SQLITE_INTEGER||sqlite3_column_int(s,0)||sqlite3_column_int(s,1))FAIL(NF_LEDGER_INVALID);
+  /* A previously deferred cycle cannot be deferred again before its end.
+     This conservative guard includes reversed historical deferrals. */
+  if(cmp(r->today,end)<0){
+   PREP("SELECT 1 FROM ledger_events WHERE customer_id=?1 AND kind='renew' AND end_after=?2 AND substr(payload,1,9)='defer-v1|' LIMIT 1");I(1,r->customer_id);T(2,expected_text);
+   rc=sqlite3_step(s);if(rc==SQLITE_ROW)FAIL(NF_LEDGER_CONFLICT);if(rc!=SQLITE_DONE)goto done;
+  }
+ }
  PREP("SELECT id,balance_after FROM ledger_events WHERE customer_id=?1 ORDER BY id DESC LIMIT 1");I(1,r->customer_id);
  rc=sqlite3_step(s);if(rc==SQLITE_ROW){last=sqlite3_column_int64(s,0);balance=sqlite3_column_int64(s,1);}else if(rc!=SQLITE_DONE)goto done;
  if(balance < -BALANCE_MAX||balance>BALANCE_MAX)FAIL(NF_LEDGER_INVALID);
@@ -96,4 +113,12 @@ nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledge
  if(status==NF_LEDGER_OK){if(!exec(db,outer?"RELEASE nf_ledger":"COMMIT")){exec(db,outer?"ROLLBACK TO nf_ledger; RELEASE nf_ledger":"ROLLBACK");return NF_LEDGER_DB_ERROR;}*out=result;}
  else exec(db,outer?"ROLLBACK TO nf_ledger; RELEASE nf_ledger":"ROLLBACK");
  return status;
+}
+
+nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledger_result *out){
+ return apply(db,r,NULL,out);
+}
+nf_ledger_status nf_ledger_defer(sqlite3 *db,int64_t customer_id,nf_date expected,nf_date today,int64_t now,const char *key,nf_ledger_result *out){
+ nf_ledger_request r={.customer_id=customer_id,.months=1,.today=today,.recorded_at=now,.key=key,.method="",.reference=""};
+ return apply(db,&r,&expected,out);
 }
