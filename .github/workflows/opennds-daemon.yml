@@ -1,0 +1,27 @@
+name: NetFlow pinned openNDS daemon lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/fetch_opennds.sh'
+      - 'db/**'
+      - 'integration/openwrt/**'
+      - 'ui/portal/**'
+      - 'tests/opennds/**'
+      - '.github/workflows/opennds-daemon.yml'
+permissions:
+  contents: read
+jobs:
+  daemon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build pinned upstream openNDS in disposable image
+        run: docker build -f tests/opennds/Dockerfile -t netflow-opennds-lab .
+      - name: Actual daemon tests, no external network or host mounts
+        run: docker run --rm --privileged --network none --tmpfs /tmp --tmpfs /run netflow-opennds-lab

@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# Inert recovery-only template, not installed or enabled by the package.
+START=92
+STOP=8
+USE_PROCD=1
+start_service() {
+    [ -f /etc/netflow/release-enabled ] && [ ! -L /etc/netflow/release-enabled ] || return 1
+    [ -f /etc/netflow/tx-recovery-enabled ] && [ ! -L /etc/netflow/tx-recovery-enabled ] || return 1
+    /usr/libexec/netflow-candidate/tx-watchdog boot-guard || return 1
+    procd_open_instance
+    procd_set_param command /usr/libexec/netflow-candidate/tx-watchdog watch
+    procd_set_param respawn 3600 2 5
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_close_instance
+}
+stop_service() {
+    /usr/libexec/netflow-candidate/tx-watchdog boot-guard
+}

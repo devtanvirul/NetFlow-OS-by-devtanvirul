@@ -1,0 +1,7 @@
+#!/bin/sh /etc/rc.common
+# Inert candidate. Never create the activation marker from package scripts.
+START=16
+start() {
+    [ -f /etc/netflow/release-enabled ] && [ ! -L /etc/netflow/release-enabled ] || return 1
+    /usr/libexec/netflow-candidate/db-init
+}

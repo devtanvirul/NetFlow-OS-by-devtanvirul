@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# Disposable NIC-less guest only; create an isolated internal upstream.
+START=19
+start() {
+ [ -f /root/.netflow-native-stack-fixture ] && [ "$(readlink /proc/1/exe)" = /sbin/procd ] || return 1
+ [ -z "$(ls /sys/class/net | grep -E '^eth|^en' || :)" ] || return 1
+ ip netns add nf-upstream || return 1
+ ip link add wan type veth peer name nf-upstream0 || return 1
+ ip link set nf-upstream0 netns nf-upstream || return 1
+ ip -n nf-upstream link set lo up || return 1
+ ip -n nf-upstream addr add 198.51.100.2/24 dev nf-upstream0 || return 1
+ ip -n nf-upstream link set nf-upstream0 up || return 1
+ ip -n nf-upstream route add 10.77.30.0/24 via 198.51.100.1 || return 1
+ ip link set wan up || return 1
+ ip netns add nf-subscriber || return 1
+ ip link add nf-subport type veth peer name nf-client || return 1
+ ip link set nf-client netns nf-subscriber || return 1
+ ip -n nf-subscriber link set lo up || return 1
+ ip -n nf-subscriber link set nf-client up || return 1
+ ip link set nf-subport up
+}

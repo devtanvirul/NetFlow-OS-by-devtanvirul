@@ -1,0 +1,13 @@
+#include "refresh.h"
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#define NOW INT64_C(1796493600)
+static const char json[]="{\"nftables\":[{\"metainfo\":{}},{\"counter\":{\"family\":\"inet\",\"table\":\"nf_guard\",\"name\":\"up_1\",\"bytes\":10}},{\"counter\":{\"family\":\"inet\",\"table\":\"nf_guard\",\"name\":\"down_1\",\"bytes\":20}}]}";
+static int resolve(const char *ip,char mac[18],void *ctx){(void)ctx;if(strcmp(ip,"192.0.2.2"))return 0;memcpy(mac,"02:00:00:00:00:01",18);return 1;}
+static void migration(sqlite3 *db,const char *p){FILE *f=fopen(p,"rb");assert(f);char b[16384];size_t n=fread(b,1,sizeof b-1,f);assert(feof(f)&&!ferror(f));fclose(f);b[n]=0;assert(sqlite3_exec(db,b,0,0,0)==SQLITE_OK);}
+static int sink(FILE *f,void *ctx){char b[4096];size_t n=fread(b,1,sizeof b-1,f);b[n]=0;assert(strstr(b,"flush set inet nf_guard u_1"));assert(!strstr(b,"destroy")&&!strstr(b,"counter"));int *grants=ctx;*grants=strstr(b,"add element")!=NULL;return 1;}
+int main(void){nf_installed p={1,1000,500};nf_grant g={"02:00:00:00:00:01",1,1000,500,30};nf_observation obs[]={{"192.0.2.2",NOW},{"192.0.3.2",NOW},{"192.0.2.3",NOW-11}};nf_binding b[2];size_t n=0;assert(nf_bindings(&g,1,obs,3,"192.0.2.1",24,NOW,resolve,NULL,b,2,&n)&&n==1);
+ FILE *f=tmpfile();assert(f);assert(nf_refresh_render(f,&p,1,b,n,3));rewind(f);char buf[4096];size_t len=fread(buf,1,sizeof buf-1,f);buf[len]=0;assert(strstr(buf,"timeout 27s")&&!strstr(buf,"destroy")&&!strstr(buf,"counter"));fclose(f);f=tmpfile();assert(f);assert(!nf_refresh_render(f,&p,1,b,n,-1));b[0].grant.up_kbps=1;assert(!nf_refresh_render(f,&p,1,b,n,0)&&ftell(f)==0);fclose(f);
+ nf_sample sample;assert(nf_counter_samples(json,strlen(json),&p,1,1,NOW,&sample)&&sample.up_bytes==10&&sample.down_bytes==20);assert(!nf_counter_samples("{\"nftables\":[]}",15,&p,1,1,NOW,&sample));assert(!nf_counter_samples(json,strlen(json)-1,&p,1,1,NOW,&sample));
+ sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);migration(db,"db/001_initial.sql");migration(db,"db/002_ledger.sql");migration(db,"db/003_admin.sql");migration(db,"db/004_auth.sql");migration(db,"db/005_usage.sql");assert(sqlite3_exec(db,"INSERT INTO customers(id,name,kind,down_kbps,up_kbps) VALUES(1,'demo','free',1000,500); INSERT INTO devices VALUES('02:00:00:00:00:01',1,'approved');",0,0,0)==SQLITE_OK);int grants=0;assert(nf_tick(db,&p,1,obs,3,"192.0.2.1",24,NOW,0,resolve,NULL,json,strlen(json),1,sink,&grants)&&grants==1);assert(!nf_tick(db,&p,1,obs,3,"192.0.2.1",24,NOW,0,resolve,NULL,"bad",3,1,sink,&grants)&&grants==0);assert(sqlite3_close(db)==SQLITE_OK);puts("refresh/bindings/counter/tick tests passed");return 0;}

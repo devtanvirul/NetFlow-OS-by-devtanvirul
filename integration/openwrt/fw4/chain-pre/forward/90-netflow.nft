@@ -1,0 +1,3 @@
+# Candidate forward include. Requires flow offloading disabled.
+iifname "br-subscriber" iifname != @nf_alive drop
+oifname "br-subscriber" oifname != @nf_alive drop

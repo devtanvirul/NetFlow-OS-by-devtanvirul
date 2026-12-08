@@ -1,0 +1,5 @@
+#include "netconfig.h"
+#include <assert.h>
+#include <string.h>
+static void check(nf_config *c,const char *want){FILE *f=tmpfile();assert(f);assert(nf_config_render(f,c));rewind(f);char b[16384];size_t n=fread(b,1,sizeof b-1,f);b[n]=0;assert(strstr(b,want)&&strstr(b,"ports='lan1'")&&strstr(b,"ports='lan4'")&&strstr(b,"encryption='none'")&&strstr(b,"encryption='sae-mixed'"));assert(!strstr(b,"\ncommit")&&!strstr(b,"\nreload"));fclose(f);}
+int main(void){nf_config c={.uplink=NF_WIRED_DHCP,.personal_ssid="Private",.personal_key="example-test-key",.portal_ssid="Portal",.guest=1,.guest_ssid="Guest",.guest_key="example-guest-key",.channel24=6,.channel5=36};check(&c,"network.wan.proto='dhcp'");c.uplink=NF_WIRED_PPPOE;c.isp_user="example";c.isp_password="example";check(&c,"network.wan.proto='pppoe'");c.uplink=NF_WISP_DHCP;c.wisp_ssid="Upstream";c.wisp_key="example-test-key";c.wisp_radio=1;check(&c,"wireless.nf_sta.mode='sta'");c.portal_ssid="bad\ncommit";FILE *f=tmpfile();assert(f);assert(!nf_config_render(f,&c)&&ftell(f)==0);c.portal_ssid="Portal";c.channel5=999;assert(!nf_config_render(f,&c)&&ftell(f)==0);fclose(f);puts("UCI staging planner tests passed");return 0;}

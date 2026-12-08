@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# Disposable QEMU assertion only; never packaged or installed on hardware.
+# Run immediately after the transaction guard (13) and before network (20).
+START=14
+start() {
+    [ -f /root/.netflow-qemu-fixture ] || return 1
+    [ -s /etc/netflow/uci-journal/live.pending ] || return 1
+    awk 'NF==3 && length($2)==64 && length($3)==64 {ok=1} END{exit !ok}' /etc/netflow/uci-journal/live.pending || return 1
+    grep -q 'unconfirmed fixture transaction' /etc/config/firewall || return 1
+    nft list table inet nf_tx_guard >/dev/null || return 1
+    nft list table bridge nf_tx_guard_l2 >/dev/null || return 1
+    printf '%s\n' guarded-pending > /tmp/netflow-early-guard-proof
+}

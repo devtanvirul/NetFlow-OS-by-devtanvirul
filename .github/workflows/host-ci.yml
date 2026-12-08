@@ -1,0 +1,42 @@
+name: NetFlow host and isolated network CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libsqlite3-dev libjson-c-dev libssl-dev python3 iproute2 util-linux
+          cc --version
+          dpkg-query -W libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Host regression
+        run: sh tests/run_host.sh
+      - name: Accounting UI logic tests
+        run: node --test tests/test_accounting_ui.mjs tests/test_portal_ui.mjs
+  nft-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install isolated lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev nftables iproute2 iputils-ping util-linux procps python3
+          nft --version
+          uname -r
+          dpkg-query -W nftables libsqlite3-dev libjson-c-dev
+      - name: Real packet tests (mandatory; skip is failure)
+        run: sudo sh tests/run_nft_lab.sh

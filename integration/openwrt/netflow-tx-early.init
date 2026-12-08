@@ -1,0 +1,6 @@
+#!/bin/sh /etc/rc.common
+# Inert template. Close transaction forwarding before network startup.
+START=13
+start() {
+    /usr/libexec/netflow-candidate/tx-watchdog boot-guard
+}

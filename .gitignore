@@ -1,0 +1,17 @@
+# Runtime data / secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.db
+*.db-*
+*.sqlite*
+*.tar.gz
+*.bin
+secrets/
+backups/
+private/
+build/
+dist/
+__pycache__/

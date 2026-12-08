@@ -1,0 +1,12 @@
+# Candidate management-plane guard, before established/related accept.
+# IPv4 wired-local management only until explicit remote policy is implemented.
+iifname != "br-lan" tcp dport 443 drop
+iifname "br-lan" meta nfproto ipv6 tcp dport 443 drop
+iifname "br-lan" ip daddr != 192.168.1.1 tcp dport 443 drop
+iifname "br-lan" ip saddr != 192.168.1.0/24 tcp dport 443 drop
+
+# Customer HTTP status listener only on subscriber IPv4.
+iifname != "br-subscriber" tcp dport 8080 drop
+iifname "br-subscriber" meta nfproto ipv6 tcp dport 8080 drop
+iifname "br-subscriber" ip daddr != 10.77.30.1 tcp dport 8080 drop
+iifname "br-subscriber" ip saddr != 10.77.30.0/24 tcp dport 8080 drop

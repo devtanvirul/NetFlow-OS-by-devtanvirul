@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# Candidate only; no UCI application or network mutation.
+START=15
+STOP=90
+USE_PROCD=1
+start_service() {
+    [ -f /etc/netflow/setup-watchdog-enabled ] && [ ! -L /etc/netflow/setup-watchdog-enabled ] || return 1
+    [ -d /etc/netflow/setup-stage ] && [ ! -L /etc/netflow/setup-stage ] || return 1
+    procd_open_instance
+    procd_set_param command /usr/libexec/netflow-candidate/setup-watchdog
+    procd_set_param respawn 3600 1 5
+    procd_close_instance
+}

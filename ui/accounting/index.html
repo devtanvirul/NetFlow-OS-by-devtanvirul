@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>NetFlow OS — Traffic accounting candidate</title><link rel="stylesheet" href="style.css"><script type="module" src="app.mjs"></script></head>
+<body><main><header><div><strong>NetFlow OS</strong><small>Ultra Lite · Admin candidate</small></div><button id="logout" hidden>Sign out</button></header>
+<section class="head"><p class="eyebrow">System / Performance</p><h1>Traffic accounting</h1><p>Manage collection and durable database checkpoints. <a href="setup.html">Offline network setup</a></p></section>
+<p id="message" role="status" aria-live="polite"></p>
+<section class="card" id="signin"><h2>Administrator sign in</h2><p>Requires a trusted HTTPS management listener. No demo credentials.</p>
+<form id="login"><label>Username<input id="username" autocomplete="username" required maxlength="64"></label><label>Password<input id="password" type="password" autocomplete="current-password" required maxlength="128"></label><button class="primary" type="submit">Sign in</button></form></section>
+<div id="workspace" hidden>
+<section class="card"><div class="row"><h2>Traffic snapshot</h2><span id="state" class="pill">Unavailable</span></div><p>Kernel counters since the current runtime generation, not lifetime or billing totals.</p>
+<div class="grid"><div class="metric"><small>Upload</small><strong id="up">—</strong></div><div class="metric"><small>Download</small><strong id="down">—</strong></div></div>
+<p id="age">No verified sample.</p><button id="refresh">Refresh cached data</button></section>
+<section class="card"><h2>Performance &amp; Traffic Accounting</h2><form id="settings"><div class="grid"><label>Traffic collection interval<select id="collection" disabled><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label><label>Database save interval<select id="checkpoint" disabled><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label></div>
+<p id="window">Stored configuration unavailable.</p><p class="note">Security policy refresh remains independent of these settings. Unexpected power loss can lose unsaved usage.</p><button type="submit" id="save" class="primary" disabled>Save settings</button></form></section>
+</div><footer>Powered by Tanvirul Islam · devtanvirul.com</footer></main></body></html>

@@ -1,10 +1,10 @@
 # Licensing and publication preparation
 
-Status: development only. This document records a proposal, not a license grant or a firmware release.
+Status: development only. Owner approved GPL-3.0-or-later for original application code on 2026-12-08. Third-party and final firmware obligations remain separate release gates.
 
 ## Proposed license for original NetFlow application code
 
-GPL-3.0-or-later, subject to copyright-holder approval and verification that the affected files are eligible for that license. This proposal does not relicense third-party components.
+GPL-3.0-or-later, approved by the owner for original application code; third-party rights and notices remain applicable. This proposal does not relicense third-party components.
 
 ## Dependency review
 
@@ -20,7 +20,7 @@ Apache-2.0 is compatible with GPLv3, but not generally GPLv2-only for a combined
 
 ## Publication gates
 
-- Obtain copyright-holder approval for the original-code license; verify third-party file provenance and preserve applicable notices.
+- Owner approval obtained for original-code license; verify third-party file provenance and preserve applicable notices.
 - Import only a reviewed source snapshot into the new history. Exclude old Git history, live device configuration, secrets, customer data, private logs, and retained build artifacts.
 - Verify imported source integrity, retain executable file modes, and run hosted regression tests with synthetic data and least privilege.
 - Before firmware distribution, verify exact package versions, full license inventory, corresponding-source obligations, firmware blob permissions, signatures, and target hardware release gates.

@@ -1,0 +1,5 @@
+# Candidate fw4 table include. Empty after reload => subscriber forwarding denied.
+set nf_alive {
+    type ifname
+    flags timeout
+}

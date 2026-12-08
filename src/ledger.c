@@ -1,0 +1,99 @@
+#include "ledger.h"
+#include <stdio.h>
+#include <string.h>
+#include <inttypes.h>
+#define MONEY_MAX INT64_C(1000000000000)
+#define BALANCE_MAX INT64_C(100000000000000)
+static int token(const char *s, size_t min, size_t max) {
+ if (!s) return 0;
+ size_t n=strlen(s); if(n<min || n>max) return 0;
+ for(size_t i=0;i<n;i++) if(!((s[i]>='a'&&s[i]<='z')||(s[i]>='A'&&s[i]<='Z')||
+  (s[i]>='0'&&s[i]<='9')||s[i]=='_'||s[i]=='-')) return 0;
+ return 1;
+}
+static int date_text(nf_date d,char s[11]) {
+ return nf_date_valid(d) && snprintf(s,11,"%04d-%02d-%02d",d.year,d.month,d.day)==10;
+}
+static int read_date(sqlite3_stmt *s,int col,nf_date *d) {
+ const char *p=(const char*)sqlite3_column_text(s,col); char canon[11];
+ return p && strlen(p)==10 && sscanf(p,"%4d-%2d-%2d",&d->year,&d->month,&d->day)==3 &&
+  date_text(*d,canon) && strcmp(p,canon)==0;
+}
+static int cmp(nf_date a,nf_date b) {
+ if(a.year!=b.year)return a.year-b.year;
+ if(a.month!=b.month)return a.month-b.month;
+ return a.day-b.day;
+}
+static int exec(sqlite3 *db,const char *sql){return sqlite3_exec(db,sql,0,0,0)==SQLITE_OK;}
+#define PREP(sql) do { sqlite3_finalize(s);s=NULL;if(sqlite3_prepare_v2(db,sql,-1,&s,NULL)!=SQLITE_OK)goto done; } while(0)
+#define I(i,v) do {if(sqlite3_bind_int64(s,i,v)!=SQLITE_OK)goto done;}while(0)
+#define T(i,v) do {if(sqlite3_bind_text(s,i,v,-1,SQLITE_TRANSIENT)!=SQLITE_OK)goto done;}while(0)
+#define FAIL(code) do {status=code;goto done;}while(0)
+nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledger_result *out){
+ if(!db||!r||!out||r->customer_id<=0||r->recorded_at<0||
+ r->amount_minor<0||r->amount_minor>MONEY_MAX||r->months<0||r->months>120||r->undo_id<0||
+ r->policy<NF_OVERDUE_UNSET||r->policy>NF_OVERDUE_SKIP||!token(r->key,1,64)||
+ !r->method||!token(r->reference,0,64))return NF_LEDGER_INVALID;
+ if((r->amount_minor==0 && (*r->method||*r->reference))||
+ (r->amount_minor>0 && strcmp(r->method,"cash")&&strcmp(r->method,"bkash"))||
+ (!strcmp(r->method,"cash")&&*r->reference)||
+ (r->undo_id && (r->months||r->amount_minor||r->policy))||
+ (!r->undo_id&&!r->months&&!r->amount_minor)||(!r->months&&r->policy))return NF_LEDGER_INVALID;
+ char today[11],before[11],after[11],payload[256];
+ if(!date_text(r->today,today))return NF_LEDGER_INVALID;
+ int n=snprintf(payload,sizeof payload,"%"PRId64"|%"PRId64"|%"PRId64"|%d|%d|%s|%s|%s",
+ r->customer_id,r->amount_minor,r->undo_id,r->months,r->policy,today,r->method,r->reference);
+ if(n<0||(size_t)n>=sizeof payload)return NF_LEDGER_INVALID;
+ int outer=!sqlite3_get_autocommit(db);
+ if(!exec(db,"PRAGMA foreign_keys=ON")||!exec(db,outer?"SAVEPOINT nf_ledger":"BEGIN IMMEDIATE"))return NF_LEDGER_DB_ERROR;
+ sqlite3_stmt *s=NULL;nf_ledger_status status=NF_LEDGER_DB_ERROR;nf_ledger_result result={0};
+ nf_date end={0},next={0},old={0};int anchor=0,extra=0,rc;int64_t fee=0,balance=0,charge=0,receipt=r->amount_minor,last=0;
+ const char *kind=r->undo_id?"undo":r->months?"renew":"payment",*method=r->method;char undo_method[6]={0};
+ PREP("SELECT payload,id,balance_after,end_after FROM ledger_events WHERE request_key=?1");T(1,r->key);
+ rc=sqlite3_step(s);if(rc==SQLITE_ROW){
+  const char *stored=(const char*)sqlite3_column_text(s,0);
+  if(!stored||strcmp(stored,payload))FAIL(NF_LEDGER_CONFLICT);
+  result.id=sqlite3_column_int64(s,1);result.balance_minor=sqlite3_column_int64(s,2);
+  if(!read_date(s,3,&result.end))goto done;
+  result.replayed=1;status=NF_LEDGER_OK;goto done;
+ }if(rc!=SQLITE_DONE)goto done;
+ PREP("SELECT kind,fee_minor,anchor_day,cycle_end,extra_days FROM customers WHERE id=?1");I(1,r->customer_id);
+ rc=sqlite3_step(s);if(rc==SQLITE_DONE)FAIL(NF_LEDGER_INVALID);if(rc!=SQLITE_ROW)goto done;
+ if(strcmp((const char*)sqlite3_column_text(s,0),"monthly")||!read_date(s,3,&end))FAIL(NF_LEDGER_INVALID);
+ fee=sqlite3_column_int64(s,1);anchor=sqlite3_column_int(s,2);extra=sqlite3_column_int(s,4);
+ if(fee<0||fee>MONEY_MAX||!nf_cycle_advance(end,anchor,1,&next)||!nf_effective_end(end,extra,&old))FAIL(NF_LEDGER_INVALID);
+ PREP("SELECT id,balance_after FROM ledger_events WHERE customer_id=?1 ORDER BY id DESC LIMIT 1");I(1,r->customer_id);
+ rc=sqlite3_step(s);if(rc==SQLITE_ROW){last=sqlite3_column_int64(s,0);balance=sqlite3_column_int64(s,1);}else if(rc!=SQLITE_DONE)goto done;
+ if(balance < -BALANCE_MAX||balance>BALANCE_MAX)FAIL(NF_LEDGER_INVALID);
+ if(r->undo_id){
+  if(last!=r->undo_id)FAIL(NF_LEDGER_CONFLICT);
+  PREP("SELECT kind,charge_minor,receipt_minor,method,end_before,end_after,balance_before FROM ledger_events WHERE id=?1 AND customer_id=?2");I(1,last);I(2,r->customer_id);
+  if(sqlite3_step(s)!=SQLITE_ROW)goto done;
+  if(!strcmp((const char*)sqlite3_column_text(s,0),"undo")||!read_date(s,4,&next)||!read_date(s,5,&old)||cmp(old,end))FAIL(NF_LEDGER_CONFLICT);
+  charge=sqlite3_column_int64(s,1);receipt=sqlite3_column_int64(s,2);
+  if(charge<0||charge>MONEY_MAX*120||receipt<0||receipt>MONEY_MAX||balance-charge+receipt!=sqlite3_column_int64(s,6))FAIL(NF_LEDGER_CONFLICT);
+  charge=-charge;receipt=-receipt;
+  snprintf(undo_method,sizeof undo_method,"%s",(const char*)sqlite3_column_text(s,3));method=undo_method;
+ }else if(r->months){
+  nf_date base=end;
+  if(cmp(r->today,old)>=0 && cmp(r->today,next)>=0){
+   if(r->policy==NF_OVERDUE_UNSET)FAIL(NF_LEDGER_POLICY_REQUIRED);
+   if(r->policy==NF_OVERDUE_SKIP){while(cmp(next,r->today)<=0){base=next;if(!nf_cycle_advance(base,anchor,1,&next))FAIL(NF_LEDGER_INVALID);}}
+  }
+  if(!nf_cycle_advance(base,anchor,r->months,&next))FAIL(NF_LEDGER_INVALID);
+  charge=fee*r->months;
+ }else next=end;
+ int64_t new_balance=balance+charge-receipt;
+ if(new_balance < -BALANCE_MAX||new_balance>BALANCE_MAX||!date_text(end,before)||!date_text(next,after)||!nf_effective_end(next,extra,&old))FAIL(NF_LEDGER_INVALID);
+ PREP("INSERT INTO ledger_events(customer_id,request_key,payload,kind,recorded_at,charge_minor,receipt_minor,method,transaction_ref,balance_before,balance_after,end_before,end_after,reversal_of) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,NULLIF(?14,0))");
+ I(1,r->customer_id);T(2,r->key);T(3,payload);T(4,kind);I(5,r->recorded_at);I(6,charge);I(7,receipt);T(8,method);T(9,r->reference);I(10,balance);I(11,new_balance);T(12,before);T(13,after);I(14,r->undo_id);
+ rc=sqlite3_step(s);if((rc&255)==SQLITE_CONSTRAINT)FAIL(NF_LEDGER_CONFLICT);if(rc!=SQLITE_DONE)goto done;
+ result.id=sqlite3_last_insert_rowid(db);result.balance_minor=new_balance;result.end=next;
+ PREP("UPDATE customers SET cycle_end=?1 WHERE id=?2");T(1,after);I(2,r->customer_id);
+ if(sqlite3_step(s)!=SQLITE_DONE||sqlite3_changes(db)!=1)goto done;
+ status=NF_LEDGER_OK;
+ done:sqlite3_finalize(s);
+ if(status==NF_LEDGER_OK){if(!exec(db,outer?"RELEASE nf_ledger":"COMMIT")){exec(db,outer?"ROLLBACK TO nf_ledger; RELEASE nf_ledger":"ROLLBACK");return NF_LEDGER_DB_ERROR;}*out=result;}
+ else exec(db,outer?"ROLLBACK TO nf_ledger; RELEASE nf_ledger":"ROLLBACK");
+ return status;
+}

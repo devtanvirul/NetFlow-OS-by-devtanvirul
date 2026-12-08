@@ -1,0 +1,182 @@
+#define _GNU_SOURCE
+/* Firmware candidate. Never run on the current production router. */
+#include "refresh.h"
+#include "service_loop.h"
+#include "usage_buffer.h"
+#include "accounting_settings.h"
+#include "traffic_cache.h"
+#include "nds_adapter.h"
+#include <json-c/json.h>
+#include <arpa/inet.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/resource.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <signal.h>
+#include <time.h>
+#include <errno.h>
+#include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef NF_STATE_DIR
+#define NF_STATE_DIR "/etc/netflow"
+#endif
+#ifndef NF_GATEWAY
+#define NF_GATEWAY "10.77.30.1"
+#endif
+#ifndef NF_WAN
+#define NF_WAN "wan"
+#endif
+#ifndef NF_NFT_PATH
+#define NF_NFT_PATH "/usr/sbin/nft"
+#endif
+#ifndef NF_IP_PATH
+#define NF_IP_PATH "/usr/sbin/ip"
+#endif
+#ifndef NF_FW4_GATE
+#define NF_FW4_GATE 1
+#endif
+#ifndef NF_NDS_ENABLED
+#define NF_NDS_ENABLED 0
+#endif
+#ifndef NF_NDSCTL_PATH
+#define NF_NDSCTL_PATH "/usr/bin/ndsctl"
+#endif
+#define CAP 1048576
+#define MAX_CUSTOMERS 512
+#define MAX_OBS 254
+static volatile sig_atomic_t stopping;
+static void stop(int sig){(void)sig;stopping=1;}
+static int64_t mono(void *p){(void)p;struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
+static int waitms(unsigned n,void *p){(void)p;struct timespec t={n/1000,(long)(n%1000)*1000000};return !nanosleep(&t,NULL)||stopping;}
+static int stopped(void *p){(void)p;return stopping;}
+typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
+/* Fixed argv, bounded input/output, no shell. Private caller only. */
+static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac){
+ if(!out||cap<2||cap>CAP+1||which<APPLY||which>NDS_DEAUTH)return 0;
+ char canonical[18];if(which>=NDS_AUTH){if(!mac||!nf_mac_normalize(mac,canonical)||strcmp(mac,canonical))return 0;}else if(mac)return 0;
+ out[0]=0;struct stat st;int in=-1;
+ if(which==APPLY){if(!batch||fflush(batch)||fseek(batch,0,SEEK_SET))return 0;in=fileno(batch);if(fstat(in,&st)||!S_ISREG(st.st_mode)||st.st_size<1||st.st_size>CAP)return 0;}else if(batch)return 0;
+ FILE *capture=tmpfile();int null=open("/dev/null",O_RDWR|O_CLOEXEC);if(!capture||null<0){if(capture)fclose(capture);if(null>=0)close(null);return 0;}
+ char *const apply[]={NF_NFT_PATH,"-f","-",NULL};char *const counters[]={NF_NFT_PATH,"-j","list","counters","table","inet","nf_guard",NULL};char *const neighbors[]={NF_IP_PATH,"-j","-4","neigh","show","dev","br-subscriber",NULL};char *const gate[]={NF_NFT_PATH,"-j","list","set","inet","fw4","nf_alive",NULL};char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
+ int64_t start=mono(NULL);if(start<0){close(null);fclose(capture);return 0;}pid_t parent=getpid(),pid=fork();
+ if(pid==0){struct rlimit lim={cap-1,cap-1};if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||dup2(fileno(capture),1)<0||dup2(null,2)<0)_exit(126);for(int fd=3;fd<1024;fd++)close(fd);char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;execve(argv[0],argv,env);_exit(127);}
+ close(null);int status=0,ok=0;const char *why="fork";
+ if(pid>0){
+  setpgid(pid,pid);
+  for(;;){
+   pid_t r=waitpid(pid,&status,WNOHANG);
+   if(r==pid){ok=WIFEXITED(status)&&!WEXITSTATUS(status);why=ok?"output":WIFEXITED(status)?"exit":"signal";break;}
+   if(r<0&&errno!=EINTR){why="wait";break;}
+   int64_t now=mono(NULL);
+   if(now<0||now-start>=(which>=NDS_JSON?1000:2000)){
+    why=now<0?"clock":"timeout";
+    kill(-pid,SIGKILL);kill(pid,SIGKILL);while(waitpid(pid,&status,0)<0&&errno==EINTR){}break;
+   }
+   struct timespec pause={0,10000000};nanosleep(&pause,NULL);
+  }
+ }
+ if(ok&&!fstat(fileno(capture),&st)&&st.st_size>=0&&(size_t)st.st_size<cap&&!fseek(capture,0,SEEK_SET)){size_t n=fread(out,1,(size_t)st.st_size,capture);if(n!=(size_t)st.st_size||ferror(capture)||memchr(out,0,n))ok=0;else out[n]=0;}else ok=0;
+ if(!ok){
+  out[0]=0;
+  /* Fixed diagnostic categories only. Never emit MAC, argv, raw daemon
+   * responses, stderr, FAS key or token. Execution deadlines unchanged. */
+  if(which>=NDS_JSON){
+   int64_t ended=mono(NULL);
+   fprintf(stderr,"netflow: ndsctl %s failure=%s elapsed_ms=%"PRId64" status=%d\n",
+    which==NDS_JSON?"snapshot":which==NDS_AUTH?"auth":"deauth",why,
+    ended>=start?ended-start:-1,
+    !strcmp(why,"exit")?WEXITSTATUS(status):!strcmp(why,"signal")&&WIFSIGNALED(status)?WTERMSIG(status):-1);
+  }
+ }
+ fclose(capture);return ok;
+}
+static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg(which,batch,out,cap,NULL);}
+static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}
+static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\nadd table inet nf_boot\nadd chain inet nf_boot input { type filter hook input priority -10; policy accept; }\nadd chain inet nf_boot forward { type filter hook forward priority -10; policy accept; }\nadd rule inet nf_boot input iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward oifname \"br-subscriber\" drop\ndestroy table bridge nf_boot_l2\nadd table bridge nf_boot_l2\nadd chain bridge nf_boot_l2 forward { type filter hook forward priority -10; policy accept; }\nadd rule bridge nf_boot_l2 forward meta ibrname \"br-subscriber\" drop\nadd rule bridge nf_boot_l2 forward meta obrname \"br-subscriber\" drop\n");}
+static int unguard(void){return batch_text("destroy table inet nf_boot\ndestroy table bridge nf_boot_l2\n");}
+typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir;} service;
+static int read_inventory(sqlite3 *db,nf_installed *p,size_t *n){sqlite3_stmt *s=NULL;size_t k=0;int rc,ok=0;if(sqlite3_prepare_v2(db,"SELECT id,down_kbps,up_kbps FROM customers ORDER BY id",-1,&s,NULL)!=SQLITE_OK)goto done;while((rc=sqlite3_step(s))==SQLITE_ROW){int64_t id=sqlite3_column_int64(s,0),d=sqlite3_column_int64(s,1),u=sqlite3_column_int64(s,2);if(k==MAX_CUSTOMERS||id<=0||d<0||d>10000000||u<0||u>10000000||sqlite3_column_type(s,1)!=SQLITE_INTEGER||sqlite3_column_type(s,2)!=SQLITE_INTEGER)goto done;p[k++]=(nf_installed){id,(int)d,(int)u};}if(rc==SQLITE_DONE){*n=k;ok=1;}done:sqlite3_finalize(s);return ok;}
+static int layout(service *c){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=0;if(!nf_nft_render(f,NF_WAN,NF_GATEWAY,NULL,0))goto done;
+ for(size_t i=0;i<c->n;i++){const nf_installed *g=&c->inv[i];int64_t id=g->id;
+ if(fprintf(f,"add set inet nf_guard u_%"PRId64" { type ether_addr . ipv4_addr; flags timeout; }\nadd set inet nf_guard d_%"PRId64" { type ipv4_addr; flags timeout; }\nadd chain inet nf_guard cu_%"PRId64"\nadd chain inet nf_guard cd_%"PRId64"\nadd counter inet nf_guard up_%"PRId64"\nadd counter inet nf_guard down_%"PRId64"\ninsert rule inet nf_guard upload ether saddr . ip saddr @u_%"PRId64" jump cu_%"PRId64"\ninsert rule inet nf_guard download ip daddr @d_%"PRId64" jump cd_%"PRId64"\n",id,id,id,id,id,id,id,id,id,id)<0)goto done;
+ if(g->up_kbps&&fprintf(f,"add rule inet nf_guard cu_%"PRId64" limit rate over %"PRId64" bytes/second burst 16384 bytes drop\n",id,(int64_t)g->up_kbps*125)<0)goto done;
+ if(g->down_kbps&&fprintf(f,"add rule inet nf_guard cd_%"PRId64" limit rate over %"PRId64" bytes/second burst 16384 bytes drop\n",id,(int64_t)g->down_kbps*125)<0)goto done;
+ if(fprintf(f,"add rule inet nf_guard cu_%"PRId64" counter name up_%"PRId64" accept\nadd rule inet nf_guard cd_%"PRId64" counter name down_%"PRId64" accept\n",id,id,id,id)<0)goto done;
+ }ok=execute(APPLY,f,out,sizeof out);done:fclose(f);return ok;}
+static int generation(service *c){sqlite3_stmt *s=NULL;int ok=0;int64_t at=0;if(sqlite3_prepare_v2(c->db,"SELECT COALESCE(MAX(generation),0),COALESCE(MAX(sampled_at),0) FROM usage_checkpoints",-1,&s,NULL)!=SQLITE_OK)goto done;if(sqlite3_step(s)==SQLITE_ROW){int64_t g=sqlite3_column_int64(s,0);at=sqlite3_column_int64(s,1);if(g>=0&&g<INT64_MAX){c->gen=g+1;ok=1;}}done:sqlite3_finalize(s);
+ if(!ok)return 0;
+ int64_t now=time(NULL);if(now<at)return 0;
+ if(now==at){struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}}
+ return time(NULL)>at;
+}
+static int counters(service *c,int64_t now,int64_t scheduled_ms){if(scheduled_ms<0)return 0;if(!execute(COUNTERS,NULL,c->json,CAP+1))return 0;nf_sample samples[MAX_CUSTOMERS];if(!nf_counter_samples(c->json,strlen(c->json),c->inv,c->n,c->gen,now,samples))return 0;int64_t ms=mono(NULL);if(!nf_buffer_sample(&c->buffer,c->db,samples,c->n,ms,(int64_t)c->cadence.checkpoint*1000))return 0;c->last_collection_ms=scheduled_ms;
+ nf_traffic_cache v={c->gen,now,ms,(int64_t)c->n,0,0};for(size_t i=0;i<c->n;i++){v.up+=samples[i].up_bytes;v.down+=samples[i].down_bytes;}
+ /* Telemetry is not an access-control dependency. Invalidate on failure. */
+ if(!nf_cache_write(c->cache_dir,&v))nf_cache_clear(c->cache_dir);
+ return 1;}
+static int neighbors(service *c,int64_t now){if(!execute(NEIGHBORS,NULL,c->json,CAP+1))return 0;struct json_tokener *t=json_tokener_new_ex(16);if(!t)return 0;json_tokener_set_flags(t,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);size_t len=strlen(c->json);json_object *a=json_tokener_parse_ex(t,c->json,(int)len);int ok=0;c->no=0;
+ if(!a||json_tokener_get_error(t)!=json_tokener_success||json_tokener_get_parse_end(t)!=len||!json_object_is_type(a,json_type_array)||json_object_array_length(a)>MAX_OBS)goto done;
+ for(size_t i=0;i<json_object_array_length(a);i++){json_object *o=json_object_array_get_idx(a,i),*dst,*ll,*state;if(!json_object_object_get_ex(o,"state",&state)||!json_object_is_type(state,json_type_array)||json_object_array_length(state)!=1)continue;json_object *v=json_object_array_get_idx(state,0);if(!json_object_is_type(v,json_type_string)||strcmp(json_object_get_string(v),"REACHABLE"))continue;if(!json_object_object_get_ex(o,"dst",&dst)||!json_object_object_get_ex(o,"lladdr",&ll)||!json_object_is_type(dst,json_type_string)||!json_object_is_type(ll,json_type_string))goto done;const char *ip=json_object_get_string(dst),*m=json_object_get_string(ll);struct in_addr addr;if(strlen(ip)>15||inet_pton(AF_INET,ip,&addr)!=1||!nf_mac_normalize(m,c->mac[c->no]))goto done;strcpy(c->obs[c->no].ip,ip);c->obs[c->no].observed_at=now;c->no++;}ok=1;done:if(a)json_object_put(a);json_tokener_free(t);return ok;}
+static int resolve(const char *ip,char mac[18],void *ctx){service *c=ctx;for(size_t i=0;i<c->no;i++)if(!strcmp(c->obs[i].ip,ip)){/* Revalidate against kernel before granting. */char actual[18];int rc=nf_kernel_resolve(ip,actual,NULL);if(rc!=1)return rc;if(strcmp(actual,c->mac[i]))return 0;memcpy(mac,actual,18);return 1;}return 0;}
+static int sink(FILE *f,void *ctx){service *c=ctx;int64_t now=mono(NULL);char out[128];/* Conservative lease budget: render deducts 10 seconds; apply <=2s. */if(now<c->tick_start||now-c->tick_start>7000)return 0;
+ if(NF_FW4_GATE){if(fseek(f,0,SEEK_END)||fputs("flush set inet fw4 nf_alive\nadd element inet fw4 nf_alive { \"br-subscriber\" timeout 12s }\n",f)<0)return 0;}
+ return execute(APPLY,f,out,sizeof out);}
+static int failure(const char *stage){fprintf(stderr,"netflow: %s failed; deny guard required\n",stage);return 0;}
+static int nds_bound(const nf_binding *b,size_t n,void *ctx){
+ service *c=ctx;if(!NF_NDS_ENABLED)return 1;
+ /* Policy has already applied, NDS is secondary. Never extend a grant here.
+  * Limit total command time by the original tick and cap mutations to four. */
+ int64_t ms=mono(NULL);if(ms<c->tick_start||ms-c->tick_start>=5000)return 0;
+ if(!execute(NDS_JSON,NULL,c->json,CAP+1))return failure("nds snapshot command");
+ nf_nds_observed clients[NF_NDS_MAX_CLIENTS];nf_nds_action actions[NF_NDS_MAX_CLIENTS];size_t nc=0,na=0;
+ if(!nf_nds_parse(c->json,strlen(c->json),NF_GATEWAY,clients,NF_NDS_MAX_CLIENTS,&nc))return failure("nds snapshot validation");
+ if(!nf_nds_plan(b,n,clients,nc,12,actions,NF_NDS_MAX_CLIENTS,&na))return failure("nds authorization plan");
+ for(size_t i=0;i<na&&i<4;i++){
+  ms=mono(NULL);if(ms<c->tick_start||ms-c->tick_start>=5000)return 0;
+  if(actions[i].authenticate){char actual[18];size_t j=0;while(j<n&&strcmp(b[j].grant.mac,actions[i].mac))j++;if(j==n||resolve(b[j].ip,actual,c)!=1||strcmp(actual,actions[i].mac))return 0;}
+  char out[256],expected[96];op verb=actions[i].authenticate?NDS_AUTH:NDS_DEAUTH;
+  if(!execute_arg(verb,NULL,out,sizeof out,actions[i].mac))return failure("nds mutation command");
+  snprintf(expected,sizeof expected,"Client %.17s %s.\n",actions[i].mac,actions[i].authenticate?"authenticated":"deauthenticated");
+  if(strcmp(out,expected))return failure("nds mutation reply");
+ }
+ return 1;
+}
+static int clear(void *ctx){service *c=ctx;c->guarded=1;return guard(NULL);}
+static int tick(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_t now=time(NULL);nf_installed current[MAX_CUSTOMERS];size_t n=0;if(c->tick_start<0||!read_inventory(c->db,current,&n)||n!=c->n)return 0;for(size_t i=0;i<n;i++)if(current[i].id!=c->inv[i].id||current[i].down_kbps!=c->inv[i].down_kbps||current[i].up_kbps!=c->inv[i].up_kbps)return 0;
+ if(!neighbors(c,now))return 0;
+ if(!nf_policy_tick_bound(c->db,c->inv,c->n,c->obs,c->no,NF_GATEWAY,24,now,10,resolve,c,sink,c,nds_bound))return failure("policy reconciliation");
+ if(c->guarded){if(!unguard())return 0;c->guarded=0;}
+ /* Policy heartbeat is always refreshed first; accounting cadence never changes it. */
+ if(!nf_accounting_read(c->db,&c->cadence))return 0;
+ int64_t ms=mono(NULL);if(ms<c->last_collection_ms)return 0;
+ if(nf_accounting_due(c->tick_start,c->last_collection_ms,c->cadence.collection)||(c->buffer.dirty&&nf_accounting_due(ms,c->buffer.last_flush_ms,c->cadence.checkpoint))){if(!counters(c,time(NULL),c->tick_start))return failure("accounting sample");}
+ return 1;}
+/* Read-only readiness probe; never publishes policy, opens guards, touches
+ * SQLite, or logs daemon responses. Keep the same command execution limit. */
+static int nds_ready(void){
+ if(!NF_NDS_ENABLED)return 0;
+ char *json=malloc(CAP+1);
+ if(!json)return 0;
+ nf_nds_observed clients[NF_NDS_MAX_CLIENTS];size_t n=0;
+ int ok=execute(NDS_JSON,NULL,json,CAP+1)&&nf_nds_parse(json,strlen(json),NF_GATEWAY,clients,NF_NDS_MAX_CLIENTS,&n);
+ free(json);return ok;
+}
+int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!strcmp(argv[1],"--guard"))return guard(NULL)?0:1;if(!strcmp(argv[1],"--nds-capable"))return NF_NDS_ENABLED?0:1;if(!strcmp(argv[1],"--nds-ready"))return nds_ready()?0:1;if(strcmp(argv[1],"--run"))return 2;
+ int dir=open(NF_STATE_DIR,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);struct stat st;if(dir<0||fstat(dir,&st)||st.st_uid||st.st_mode&077)return 1;int lock=openat(dir,"runtime.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);if(lock<0||fstat(lock,&st)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077||flock(lock,LOCK_EX|LOCK_NB))return 1;
+ if(!guard(NULL))return 1;
+ /* A missing fw4 gate must not permit any startup or counter reset. */
+ if(NF_FW4_GATE){char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;}
+ if(fstatat(dir,"netflow.sqlite",&st,AT_SYMLINK_NOFOLLOW)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077)return 1;
+ service *c=calloc(1,sizeof *c);if(!c)return 1;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
+ if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
+ sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;
+ sqlite3_finalize(s);s=NULL;if(!read_inventory(c->db,c->inv,&c->n)||!generation(c)||!layout(c))goto done;
+ c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;
+ signal(SIGTERM,stop);signal(SIGINT,stop);if(!waitms(1100,NULL))goto done;
+ nf_service_ops ops={tick,clear,mono,waitms,stopped,c};ok=nf_service_run(&ops);
+ done:sqlite3_finalize(s);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(denied&&c->accounting_ready){/* Wait past last wall-second; sample only after deny. */struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}if(!counters(c,time(NULL),mono(NULL)))ok=0;}if(!nf_buffer_flush(&c->buffer,c->db))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
+}
