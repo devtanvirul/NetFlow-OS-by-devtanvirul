@@ -1,3 +1,13 @@
+## Native IPv4 uplink observation candidate review pending — 2026-12-08
+
+- Review branch setup-native-observation exact source 497090b1bb1808d3f5b63e77b9d684530949d976, [run 48068760358](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48068760358) in progress at inspection. Five expected source/test/workflow files only. New C module not included in existing runtime package or invoked by any production service.
+- Read-only native Linux rtnetlink address and main default-route dumps, trusted interface name, single global non-point-to-point IPv4 address and gateway, reject ambiguity/unsupported nexthops and interrupted dumps, compare two observations under shared 1.5s deadline, invoke existing overlap helper. No subprocesses or network configuration writes. Two matching observations are not atomic; policy routing, PPPoE, IPv6, netifd binding and connectivity proof remain open. CLEAR is not activation authorization.
+- CI requests strict C compile and native execution against eleven existing dummy-interface scenarios plus native argument/down-interface rejection, and five real DHCP lease scenarios. These are new native implementation checks using existing fixtures, not redundant Python collector verification. No PASS or merge claimed. Previous DHCP run 48067723199 passed; PR #3 host/network run 48068184017 now terminal SUCCESS at workflow level.
+- Next inspect exact CI logs; fix relevant failures and review parser/deadline fail-closed behavior before merging. Then target-specific trusted observation and topology-aware guarded apply/rollback. Cudy actual clean defaults and hardware require isolated spare-device evidence. Mandatory integrated same-process TCG warm reboot remains open, original 240s deadline unchanged; QEMU versions 8.2.2 and 8.2.10 timed out in control job 147438187018.
+- Last measured inert experimental 0.33 Cudy image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. No production router, private repository, internet or ZeroTier contact/change; flash_authorized=false.
+
+---
+
 ## Verified real DHCP uplink observation lab merged — 2026-12-08
 
 - Exact review source 73984bf2a321ff44f5da7b72fc2c1e6e1ba089ce, [job 147482046581](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48067723199/job/147482046581) terminal SUCCESS. Actual logs confirm five real DHCP lease and kernel observation scenarios (clear, personal overlap, subscriber overlap, enabled guest overlap, disabled guest clear) in disposable namespaces, no external network.
