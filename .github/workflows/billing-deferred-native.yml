@@ -1,0 +1,27 @@
+name: NetFlow native deferred billing integration
+on:
+  push:
+    branches: [billing-deferred-native]
+    paths:
+      - 'tests/test_deferred_native.c'
+      - 'src/ledger.*'
+      - 'src/network.*'
+      - 'src/billing.*'
+      - 'db/*.sql'
+      - '.github/workflows/billing-deferred-native.yml'
+permissions:
+  contents: read
+jobs:
+  deferred-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify native ledger and observed MAC policy in disposable SQLite
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc src/billing.c src/ledger.c src/network.c tests/test_deferred_native.c -lsqlite3 -o "$RUNNER_TEMP/deferred-native"
+          "$RUNNER_TEMP/deferred-native"
