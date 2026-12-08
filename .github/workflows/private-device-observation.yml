@@ -1,0 +1,24 @@
+name: NetFlow private network observation lab
+on:
+  push:
+    branches: [private-device-observation]
+    paths:
+      - 'src/personal_inventory.*'
+      - 'src/listener_policy.h'
+      - 'tests/native-openwrt/personal_inventory.py'
+      - '.github/workflows/private-device-observation.yml'
+permissions:
+  contents: read
+jobs:
+  personal-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict compile and isolated bridge neighbor inventory
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/personal_inventory.c -o "$RUNNER_TEMP/libnf-personal.so"
+          sudo unshare --net -- python3 tests/native-openwrt/personal_inventory.py "$RUNNER_TEMP/libnf-personal.so"
