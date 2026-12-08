@@ -42,13 +42,13 @@ ip link set sub0 master br-subscriber
 ip link set sub0 up
 ip addr add 10.77.30.1/24 dev br-subscriber
 ip link set br-subscriber up
-c ip link set c0 address 02:00:00:00:00:01
+c ip link set c0 address 04:00:00:00:00:01
 c ip addr add 10.77.30.2/24 dev c0
 c ip link set c0 up
 c ip link set lo up
 m ip route add 10.77.30.0/24 via 192.168.1.1
 c ip route add 192.168.1.0/24 via 10.77.30.1
-ip neigh replace 10.77.30.2 lladdr 02:00:00:00:00:01 nud reachable dev br-subscriber
+ip neigh replace 10.77.30.2 lladdr 04:00:00:00:00:01 nud reachable dev br-subscriber
 # Native db-init and crypto; fixture credential through existing private local bootstrap.
 mkdir -p /owrt/usr/share/netflow-candidate/db /owrt/usr/libexec/netflow-candidate
 cp db/*.sql /owrt/usr/share/netflow-candidate/db/
@@ -155,12 +155,12 @@ c curl -fsSI --max-time 3 http://10.77.30.1:8080/app.js | grep -Ei '^Content-Typ
 [ "$(c curl -sS --max-time 3 -X POST -o /dev/null -w '%{http_code}' http://10.77.30.1:8080/cgi-bin/netflow-portal/request)" = 403 ]
 echo 'PASS: native uhttpd document-root, MIME, CSRF and zone isolation'
 # Actual browser, same subscriber namespace, real CGI + SQLite + neighbor.
-ip neigh replace 10.77.30.2 lladdr 02:00:00:00:00:01 nud reachable dev br-subscriber
+ip neigh replace 10.77.30.2 lladdr 04:00:00:00:00:01 nud reachable dev br-subscriber
 c node /lab/browser.cjs
 python3 - <<'PY'
 import sqlite3
 with sqlite3.connect('/owrt/etc/netflow/netflow.sqlite') as d:
- assert d.execute('select mac,state from devices').fetchall()==[('02:00:00:00:00:01','pending')]
+ assert d.execute('select mac,state from devices').fetchall()==[('04:00:00:00:00:01','pending')]
 PY
 echo 'PASS: real browser portal explicit request persisted through native uhttpd CGI'
 ow /sbin/fw4 reload

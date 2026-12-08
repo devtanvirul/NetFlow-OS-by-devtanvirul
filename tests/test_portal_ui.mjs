@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {states,canRequest,graceReminder,formatBillAmounts} from '../ui/portal/app.mjs';
-test('only unknown clients can request approval',()=>{for(const key of Object.keys(states))assert.equal(canRequest(key),key==='unknown');assert.equal(canRequest('bogus'),false)});
-test('all backend status values covered',()=>assert.deepEqual(Object.keys(states).sort(),['active','blocked','expired','free','pending','unavailable','unknown']));
+import {states,canRequest,verifiedMac,graceReminder,formatBillAmounts} from '../ui/portal/app.mjs';
+test('only verified unknown globally administered peers can request approval',()=>{const mac='04:00:00:00:00:aa';for(const key of Object.keys(states))assert.equal(canRequest(key,mac),key==='unknown');for(const invalid of [null,undefined,'02:00:00:00:00:aa','06:00:00:00:00:aa','0a:00:00:00:00:aa','0e:00:00:00:00:aa','01:00:00:00:00:aa','00:00:00:00:00:00','<script>']){assert.equal(verifiedMac(invalid),null);assert.equal(canRequest('unknown',invalid),false)}assert.equal(verifiedMac(mac),mac);assert.equal(canRequest('bogus',mac),false)});
+test('all backend status values covered',()=>assert.deepEqual(Object.keys(states).sort(),['active','blocked','expired','free','pending','random_mac','unavailable','unknown']));
 
 test('grace reminder uses exclusive cutoff and never shows for other states',()=>{assert.match(graceReminder('active','2026-12-07').detail,/07\/12\/2026/);for(const s of Object.keys(states))if(s!=='active')assert.equal(graceReminder(s,'2026-12-07'),null);for(const value of [null,'2026-02-30','<script>','2026-13-01'])assert.equal(graceReminder('active',value),null)});
 

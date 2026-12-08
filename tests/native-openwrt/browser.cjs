@@ -12,6 +12,8 @@ let stage='launch';
   await page.goto('http://10.77.30.1:8080/index.html?fas=synthetic',{waitUntil:'domcontentloaded'});
   stage='request-visible';
   await page.locator('#request').waitFor({state:'visible',timeout:10000});
+  stage='device-mac';
+  if((await page.locator('#mac-value').textContent())!=='04:00:00:00:00:01')throw Error('observed MAC missing');
   stage='query-cleared';
   await page.waitForURL(u=>!u.search,{timeout:5000});
   stage='request-click';
