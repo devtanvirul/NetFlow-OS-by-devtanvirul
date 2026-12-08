@@ -1,3 +1,12 @@
+## Verified Cudy source-derived private network fixture lab merged — 2026-12-08
+
+- Exact review source 2e4fd088e908166be18d7aba1f748c9226978e88, [job 147473878681](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48065356593/job/147473878681) terminal SUCCESS. Logs confirm five modified fixture variants refused, pinned real UCI extracted without boot, six private commit/readback cases (DHCP, PPPoE, WISP each guest off/on), globals retained and no stale stock bridge/WAN6. Source-derived canonical network fixture only; wireless and DHCP synthetic, no actual stock import or activation.
+- Merged exact tested review source via PR #1 into main 7920f9e7605a289f2c34f8d534f7015958ddad02. Comparison confirms exactly three expected lab/workflow changes vs pre-merge main, zero review-only commits and seven documentation-only differences vs tested source. No runtime, UI, SQLite, dependency or active configuration change. No repeated unaffected tests.
+- Next obtain actual Cudy clean-default evidence in isolated spare-device lab (not production), implement full trusted private baseline and trusted upstream observation, guarded topology apply/rollback. Source mapping evidence remains pinned upstream OpenWrt v25.12.6 commit 64900e756efa667774214f9c6b17c113222e01f7. Actual DHCP, IPv6, firewall, management reachability, physical hardware and reproducibility remain open. Mandatory integrated same-process TCG warm reboot remains open; QEMU 8.2.2 and 8.2.10 timed out in control job 147438187018; original 240s integrated deadline unchanged.
+- Last measured inert experimental Cudy 0.33 image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. No production router, internet, ZeroTier or private repository access/change; flash_authorized=false.
+
+---
+
 ## Verified real UCI private staging lab merged — 2026-12-08
 
 - Exact review source cf24274ffde16ad49eaddd1b4305c5f6af2135c1 [job 147467652673](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48063576947/job/147467652673) terminal SUCCESS. Actual logs confirm pinned OpenWrt 25.12.6 UCI extraction without boot and all six private batch/commit/readback cases: Ethernet DHCP, PPPoE and WISP, each with guest off/on. Exact section lists, radio-disabled baseline, isolated /etc/config canaries and empty delta checks passed. Synthetic clean baseline, not actual Cudy stock-default migration, live DHCP or production staging qualification.
