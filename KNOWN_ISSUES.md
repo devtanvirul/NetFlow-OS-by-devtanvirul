@@ -1,3 +1,12 @@
+## Verified native deferred billing and MAC policy lab merged — 2026-12-08
+
+- Exact tested source 37d38c15e39ac95c723e0cff6b5a54dbecea23ce, [job 147509822705](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48075657300/job/147509822705) terminal SUCCESS. Actual logs confirm zero-receipt renewal, idempotent replay, MAC policy after simulated peer-address change, two deferred monthly charges, partial/full settlement, manual block/unblock, expiry boundaries and schema v5. In-memory SQLite, synthetic resolver and grant sink; not actual packets or physical roaming.
+- Merged via PR #7 into main 99888a96e641d51b92ed3ed23e4db862ccfa637f; comparison confirms two expected test/workflow changes, seven documentation-only differences from tested source, no runtime or schema changes. Previous UI PR #6 host workflow 48075206562 terminal SUCCESS at workflow level.
+- Next implement guarded one-cycle admin deferral with expected original cycle and distinct-key duplicate rejection, immutable ledger-based exact unpaid deferred-period allocation, minor-unit accounting and explicit settlement/undo semantics. Audit/auth/UI/API integration remains pending; do not derive historical months from arbitrary monetary dues. Trusted Personal Network inventory and actual AP attribution remain pending. Existing emulator prototype/index.html at merge 80a516805a55d77c0903aa3a586c474d68e7d854 is simulated only.
+- Native observation fde8dfcdd103c1511d39e2c0c61fcab0d34e550d job 147486877077 SUCCESS but unmerged pending targeted clock/parser/down-only tests; trusted target observation and topology-aware guarded apply/rollback remain pending. Mandatory integrated same-process TCG warm reboot remains open with original 240s deadline. Actual Cudy clean defaults and hardware require isolated spare-device lab. Last measured inert image 11.10 MiB predates new work. Production router, internet, ZeroTier and private repository untouched; flash_authorized=false.
+
+---
+
 ## Native deferred billing and MAC policy integration review pending — 2026-12-08
 
 - Review branch billing-deferred-native source 37d38c15e39ac95c723e0cff6b5a54dbecea23ce, [run 48075657300](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48075657300) in progress at inspection; no PASS or merge claimed. Added isolated C integration test and workflow, no runtime or schema change.
