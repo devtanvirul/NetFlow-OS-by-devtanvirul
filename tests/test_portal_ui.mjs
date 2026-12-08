@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {states,canRequest,graceReminder} from '../ui/portal/app.mjs';
+import {states,canRequest,graceReminder,formatBillAmounts} from '../ui/portal/app.mjs';
 test('only unknown clients can request approval',()=>{for(const key of Object.keys(states))assert.equal(canRequest(key),key==='unknown');assert.equal(canRequest('bogus'),false)});
 test('all backend status values covered',()=>assert.deepEqual(Object.keys(states).sort(),['active','blocked','expired','free','pending','unavailable','unknown']));
 
 test('grace reminder uses exclusive cutoff and never shows for other states',()=>{assert.match(graceReminder('active','2026-12-07').detail,/07\/12\/2026/);for(const s of Object.keys(states))if(s!=='active')assert.equal(graceReminder(s,'2026-12-07'),null);for(const value of [null,'2026-02-30','<script>','2026-13-01'])assert.equal(graceReminder('active',value),null)});
+
+test('configured fee and posted ledger balance remain separate, never double counted',()=>{assert.deepEqual(formatBillAmounts(50000,100000),{monthly:'৳500.00',outstanding:'৳1000.00',credit:'৳0.00'});assert.deepEqual(formatBillAmounts(65050,-10025),{monthly:'৳650.50',outstanding:'৳0.00',credit:'৳100.25'});assert.equal(formatBillAmounts(-1,0),null);assert.equal(formatBillAmounts('50000',0),null);assert.equal(formatBillAmounts(50000,NaN),null)});

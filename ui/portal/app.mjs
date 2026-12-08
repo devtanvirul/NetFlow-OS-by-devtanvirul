@@ -1,6 +1,13 @@
 // Status-only FAS landing page. Never trusts, sends or returns FAS tokens.
 export const states=Object.freeze({unknown:'নতুন সংযোগ',pending:'অনুমোদনের অপেক্ষায়',blocked:'সংযোগ বন্ধ রয়েছে',expired:'মেয়াদ শেষ হয়েছে',active:'আপনার সংযোগ অনুমোদিত',free:'আপনার সংযোগ অনুমোদিত',unavailable:'সংযোগ যাচাই করা যাচ্ছে না'});
 export function canRequest(state){return state==='unknown'}
+// Pure presentation helper for future authenticated HTTPS billing view only.
+// Do not attach these amounts to the current MAC-only HTTP status endpoint.
+export function formatBillAmounts(fee,balance){
+ if(!Number.isSafeInteger(fee)||fee<0||fee>1000000000000||!Number.isSafeInteger(balance))return null;
+ const money=n=>{const a=Math.abs(n);return '৳'+Math.floor(a/100)+'.'+String(a%100).padStart(2,'0')};
+ return {monthly:money(fee),outstanding:money(Math.max(0,balance)),credit:money(Math.max(0,-balance))};
+}
 export function graceReminder(state,cutoff){
  if(state!=='active'||typeof cutoff!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(cutoff))return null;
  const [y,m,d]=cutoff.split('-');const date=new Date(cutoff+'T00:00:00Z');
