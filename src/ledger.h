@@ -18,4 +18,10 @@ typedef struct { int64_t id, balance_minor; nf_date end; int replayed; } nf_ledg
 /* Trusted local caller only. Requires schema v2+; caller-owned write transaction uses a savepoint.
    Positive balance is due, negative is credit. Undo is a bookkeeping reversal, not a refund. */
 nf_ledger_status nf_ledger_apply(sqlite3 *db, const nf_ledger_request *r, nf_ledger_result *out);
+/* Trusted caller only, schema v5. Atomic expected-cycle comparison and
+ * one-month zero-receipt charge; replay key stable across date changes.
+ * Caller must authenticate/authorize and audit in the same transaction.
+ * A replay returns historical result, not current authorization. */
+nf_ledger_status nf_ledger_defer(sqlite3 *db,int64_t customer_id,nf_date expected,
+                                nf_date today,int64_t now,const char *key,nf_ledger_result *out);
 #endif
