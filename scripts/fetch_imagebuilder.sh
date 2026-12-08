@@ -29,7 +29,10 @@ fetch_pinned_archive() (
         before=$(wc -c < "$partial") || exit 1
         [ "$before" -le "$expected" ] || exit 1
         if [ "$before" -eq "$expected" ]; then
-            verify_pinned_archive "$partial" "$expected" "$digest" "$mode" || exit 1
+            if ! verify_pinned_archive "$partial" "$expected" "$digest" "$mode"; then
+                if [ "${NF_REPAIR_ARCHIVE:-0}" = 1 ]; then rm -f -- "$partial"; fi
+                exit 1
+            fi
             mv "$partial" "$archive" || exit 1
             exit 0
         fi
@@ -42,7 +45,10 @@ fetch_pinned_archive() (
         after=$(wc -c < "$partial") || exit 1
         [ "$after" -ge "$before" ] && [ "$after" -le "$expected" ] || exit 1
         if [ "$after" -eq "$expected" ] || { [ "$mode" = bounded ] && [ "$rc" -eq 0 ]; }; then
-            verify_pinned_archive "$partial" "$expected" "$digest" "$mode" || exit 1
+            if ! verify_pinned_archive "$partial" "$expected" "$digest" "$mode"; then
+                if [ "${NF_REPAIR_ARCHIVE:-0}" = 1 ]; then rm -f -- "$partial"; fi
+                exit 1
+            fi
             mv "$partial" "$archive" || exit 1
             exit 0
         fi
@@ -86,7 +92,13 @@ fetch_cached_archive() (
             rm -f -- "$cached.part" || exit 1
         fi
     fi
-    fetch_pinned_archive "$url" "$cached" "$size" "$digest" "$mode" || exit 1
+    # If a complete transfer fails its pin, discard it and allow one fresh
+    # transfer. Incomplete transport data remains resumable across CI runs.
+    if ! NF_REPAIR_ARCHIVE=1 fetch_pinned_archive "$url" "$cached" "$size" "$digest" "$mode"; then
+        [ ! -e "$cached.part" ] || exit 1
+        echo 'Retrying archive from zero after failed integrity check'
+        NF_REPAIR_ARCHIVE=1 fetch_pinned_archive "$url" "$cached" "$size" "$digest" "$mode" || exit 1
+    fi
     verify_pinned_archive "$cached" "$size" "$digest" "$mode" || exit 1
     if [ -e "$dest" ] || [ -L "$dest" ]; then
         verify_pinned_archive "$dest" "$size" "$digest" "$mode" || exit 1
