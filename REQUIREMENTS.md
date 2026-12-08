@@ -1,3 +1,11 @@
+## Owner portal Device MAC correction — 2026-12-08
+
+- Main 4fcd9259f816e84ba51948bd666ce8d4d617fed2 merged PR #14; main host/network run 48105181651 and pinned daemon run 48105181334 SUCCESS by workflow conclusion; combined ARM64 SDK 48105181389 and native 48105181402 in progress at inspection. Older integrated 48096488318 still in progress. Do not duplicate builds or release prematurely.
+- Review candidate: unknown trusted subscriber peer with locally administered MAC receives random_mac guidance and cannot register even via direct POST; unobserved peers cannot submit, verified unknown globally administered MAC is read-only text, no request-supplied identity. U/L bit is only a heuristic; existing approved/pending/blocked records preserved to avoid disconnection. No schema/dependency changes, no hardware-MAC guarantee. Added CGI, C, UI and native browser fixture regression coverage; exact candidate CI pending, not a verified pass. No customer name or billing PII added to HTTP portal. Main firmware qualification, native private inventory and deferred billing integration remain required. No production contact, flash_authorized=false.
+- Next: verify review tests and ongoing firmware/boot jobs, merge only qualified source, address remaining target gates. Maintain previous checkpoint evidence and feature freeze.
+
+---
+
 ## Combined portal and billing host qualification passed — 2026-12-08
 
 - Exact review source 04fc84727a4661b5a98f23757f5ae975726b2fee run 48103982781 terminal SUCCESS; host job 147610585724 actual logs: 122 Python tests, native C and staged compile, 11 UI tests passed, zero UI failures. Real nft job 147610585283 SUCCESS: management/subscriber listener isolation, bound IPv4/default deny/revocation, heartbeat/guard, real counters and process-fixture restart. Fresh and restored v5 schema fixtures corrected, portal settings preserved. This qualifies host and isolated network scope only; does not establish native boot/hardware or activation.

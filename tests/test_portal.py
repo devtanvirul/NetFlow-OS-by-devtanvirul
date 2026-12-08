@@ -41,7 +41,15 @@ class Portal(unittest.TestCase):
             self.assertEqual(self.call(True,SERVER_ADDR=local,REMOTE_ADDR=peer,HTTP_X_FORWARDED_FOR='192.0.2.2')[0],403)
         self.assertEqual(self.count(),0)
     def test_status_does_not_register(self):
-        self.assertEqual(self.call(),(200,{'state':'unknown'}));self.assertEqual(self.count(),0)
+        self.assertEqual(self.call(),(200,{'state':'unknown','mac':'04:00:00:00:00:aa'}));self.assertEqual(self.count(),0)
+    def test_random_mac_no_registration(self):
+        for request in (False,True):
+            self.assertEqual(self.call(request,REMOTE_ADDR='192.0.2.4'),(200,{'state':'random_mac'}))
+        self.assertEqual(self.count(),0)
+        self.db.execute("INSERT INTO customers(id,name,kind) VALUES(1,'existing','free')")
+        self.db.execute("INSERT INTO devices VALUES('02:00:00:00:00:aa',1,'approved')")
+        self.db.commit()
+        self.assertEqual(self.call(True,REMOTE_ADDR='192.0.2.4'),(200,{'state':'free'}))
     def test_request_idempotent(self):
         for _ in range(2):self.assertEqual(self.call(True),(200,{'state':'pending'}))
         self.assertEqual(self.count(),1)

@@ -12,11 +12,13 @@ typedef struct{nf_grant g[16];size_t n;int fail,calls;} sink;
 static int replace(const nf_grant *g,size_t n,void *p){sink *s=p;s->calls++;if(n&&s->fail)return 0;assert(n<=16);s->n=n;if(n)memcpy(s->g,g,n*sizeof *g);return 1;}
 int main(void){sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
  migration(db,"db/001_initial.sql");migration(db,"db/002_ledger.sql");migration(db,"db/003_admin.sql");migration(db,"db/004_auth.sql");migration(db,"db/005_usage.sql");
- char mac[18];assert(nf_mac_normalize("02:00:00:00:00:AA",mac)&&!strcmp(mac,"02:00:00:00:00:aa"));assert(!nf_mac_normalize("ff:ff:ff:ff:ff:ff",mac));assert(!nf_mac_normalize("00:00:00:00:00:00",mac));assert(!nf_mac_normalize("01:00:00:00:00:00",mac));
- assert(nf_portal(db,observe,(void*)"02:00:00:00:00:aa","192.0.2.3",1,NOW)==NF_NET_UNKNOWN);assert(portal(db,NULL,1)==NF_NET_ERROR);
- assert(portal(db,"02:00:00:00:00:aa",0)==NF_NET_UNKNOWN);assert(portal(db,"02:00:00:00:00:aa",1)==NF_NET_PENDING);assert(portal(db,"02:00:00:00:00:AA",1)==NF_NET_PENDING);
+ char mac[18];assert(nf_mac_normalize("04:00:00:00:00:AA",mac)&&!strcmp(mac,"04:00:00:00:00:aa"));assert(!nf_mac_normalize("ff:ff:ff:ff:ff:ff",mac));assert(!nf_mac_normalize("00:00:00:00:00:00",mac));assert(!nf_mac_normalize("01:00:00:00:00:00",mac));
+ assert(nf_portal(db,observe,(void*)"04:00:00:00:00:aa","192.0.2.3",1,NOW)==NF_NET_UNKNOWN);assert(portal(db,NULL,1)==NF_NET_ERROR);
+ char observed[18];assert(nf_portal_observed(db,observe,(void*)"04:00:00:00:00:aa","192.0.2.2",0,NOW,NULL,observed)==NF_NET_UNKNOWN&&!strcmp(observed,"04:00:00:00:00:aa"));
+ assert(nf_portal_observed(db,observe,(void*)"02:00:00:00:00:ab","192.0.2.2",1,NOW,NULL,observed)==NF_NET_RANDOM_MAC&&!observed[0]);
+ assert(portal(db,"04:00:00:00:00:aa",0)==NF_NET_UNKNOWN);assert(portal(db,"04:00:00:00:00:aa",1)==NF_NET_PENDING);assert(portal(db,"04:00:00:00:00:AA",1)==NF_NET_PENDING);
  sql(db,"INSERT INTO customers(id,name,kind,down_kbps,up_kbps) VALUES(1,'free','free',1000,500); UPDATE devices SET customer_id=1,state='approved';");
- assert(portal(db,"02:00:00:00:00:aa",1)==NF_NET_FREE);
+ assert(portal(db,"04:00:00:00:00:aa",1)==NF_NET_FREE);
  sql(db,"INSERT INTO customers(id,name,kind,anchor_day,cycle_end,extra_days) VALUES(2,'active','monthly',6,'2026-12-06',1),(3,'expired','monthly',6,'2026-12-06',0),(4,'blocked','monthly',6,'2027-01-06',0),(5,'archived','monthly',6,'2027-01-06',0); UPDATE customers SET blocked=1 WHERE id=4; UPDATE customers SET archived=1 WHERE id=5; INSERT INTO devices VALUES('02:00:00:00:00:01',2,'approved'),('02:00:00:00:00:02',3,'approved'),('02:00:00:00:00:03',4,'approved'),('02:00:00:00:00:04',5,'approved'),('02:00:00:00:00:05',1,'blocked'),('02:00:00:00:00:06',NULL,'pending');");
  assert(portal(db,"02:00:00:00:00:01",0)==NF_NET_ACTIVE);assert(portal(db,"02:00:00:00:00:02",1)==NF_NET_EXPIRED);assert(portal(db,"02:00:00:00:00:03",1)==NF_NET_BLOCKED);assert(portal(db,"02:00:00:00:00:04",1)==NF_NET_BLOCKED);assert(portal(db,"02:00:00:00:00:05",1)==NF_NET_BLOCKED);
  nf_date cutoff={0};assert(nf_portal_info(db,observe,(void*)"02:00:00:00:00:01","192.0.2.2",0,NOW,&cutoff)==NF_NET_ACTIVE&&cutoff.year==2026&&cutoff.month==12&&cutoff.day==7);
@@ -29,7 +31,7 @@ int main(void){sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
  sql(db,"UPDATE customers SET blocked=1 WHERE id=1");assert(nf_reconcile(db,NOW,replace,&s)&&s.n==1&&s.g[0].customer_id==2);
  s.fail=1;assert(!nf_reconcile(db,NOW,replace,&s)&&s.n==0);s.fail=0;
  sql(db,"UPDATE customers SET cycle_end='bad' WHERE id=2");assert(!nf_reconcile(db,NOW,replace,&s)&&s.n==0);assert(portal(db,"02:00:00:00:00:01",0)==NF_NET_ERROR);
- assert(!nf_reconcile(db,0,replace,&s)&&s.n==0);assert(nf_portal(db,observe,(void*)"02:00:00:00:00:bb","192.0.2.2",1,0)==NF_NET_ERROR);
- sql(db,"WITH RECURSIVE nums(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM nums WHERE x<1024) INSERT INTO devices(mac,state) SELECT printf('02:01:00:00:%02x:%02x',x/256,x%256),'pending' FROM nums;");assert(portal(db,"02:00:00:00:00:bb",1)==NF_NET_UNKNOWN);
+ assert(!nf_reconcile(db,0,replace,&s)&&s.n==0);assert(nf_portal(db,observe,(void*)"04:00:00:00:00:bb","192.0.2.2",1,0)==NF_NET_ERROR);
+ sql(db,"WITH RECURSIVE nums(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM nums WHERE x<1024) INSERT INTO devices(mac,state) SELECT printf('02:01:00:00:%02x:%02x',x/256,x%256),'pending' FROM nums;");assert(portal(db,"04:00:00:00:00:bb",1)==NF_NET_UNKNOWN);
  assert(nf_kernel_resolve("127.0.0.1",mac,NULL)==0);assert(nf_kernel_resolve("::1",mac,NULL)==0);assert(nf_kernel_resolve("not-an-address",mac,NULL)==0);
  assert(sqlite3_close(db)==SQLITE_OK);puts("network policy and reconciliation assertions passed");return 0;}

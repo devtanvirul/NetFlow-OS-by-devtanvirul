@@ -48,7 +48,8 @@ static int begin(sqlite3 *db,int write){
  sqlite3_stmt *s=NULL;int ok=sqlite3_prepare_v2(db,"PRAGMA user_version",-1,&s,0)==SQLITE_OK&&sqlite3_step(s)==SQLITE_ROW&&sqlite3_column_int(s,0)==5;
  sqlite3_finalize(s);if(!ok)exec(db,"ROLLBACK");return ok;
 }
-nf_net_state nf_portal_info(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now,nf_date *grace_until){
+nf_net_state nf_portal_observed(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now,nf_date *grace_until,char observed_mac[18]){
+ if(observed_mac)observed_mac[0]=0;
  nf_date grace={0};if(grace_until)*grace_until=grace;
  nf_date today;int left;char observed[18]={0},mac[18],q[384];
  if(!resolver||!peer||(request!=0&&request!=1)||!clock_date(now,&today,&left))return NF_NET_ERROR;
@@ -67,11 +68,16 @@ nf_net_state nf_portal_info(sqlite3 *db,nf_resolver resolver,void *ctx,const cha
   }
   goto done;
  }if(rc!=SQLITE_DONE)goto done;
+ /* U/L bit is a heuristic, not proof of physical identity. Preserve existing records. */
+ if(strchr("26ae",mac[1])){result=NF_NET_RANDOM_MAC;goto done;}
  result=NF_NET_UNKNOWN;if(!request)goto done;
  sqlite3_finalize(s);s=NULL;result=NF_NET_ERROR;
  if(sqlite3_prepare_v2(db,"INSERT INTO devices(mac,state) SELECT ?1,'pending' WHERE (SELECT count(*) FROM devices WHERE state='pending')<1024",-1,&s,0)!=SQLITE_OK||sqlite3_bind_text(s,1,mac,-1,SQLITE_TRANSIENT)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_DONE)goto done;
  result=sqlite3_changes(db)==1?NF_NET_PENDING:NF_NET_UNKNOWN;
- done:sqlite3_finalize(s);if(result!=NF_NET_ERROR&&exec(db,"COMMIT")){if(grace_until)*grace_until=grace;return result;}exec(db,"ROLLBACK");return NF_NET_ERROR;
+ done:sqlite3_finalize(s);if(result!=NF_NET_ERROR&&exec(db,"COMMIT")){if(grace_until)*grace_until=grace;if(observed_mac&&result==NF_NET_UNKNOWN)memcpy(observed_mac,mac,18);return result;}exec(db,"ROLLBACK");return NF_NET_ERROR;
+}
+nf_net_state nf_portal_info(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now,nf_date *grace_until){
+ return nf_portal_observed(db,resolver,ctx,peer,request,now,grace_until,NULL);
 }
 nf_net_state nf_portal(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now){
  return nf_portal_info(db,resolver,ctx,peer,request,now,NULL);
