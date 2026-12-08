@@ -24,5 +24,8 @@ assert probe(dev.encode(),0)==2
 ip('link','set',dev,'down')
 assert probe(dev.encode(),0)==0
 ip('link','set',dev,'up')
+# Linux may remove the default route on administrative link-down.
+# Restore the known isolated fixture explicitly before positive readback.
+ip('route','replace','default','via','198.51.100.1','dev',dev)
 assert probe(dev.encode(),0)==2
 print('PASS: independent down-only transition with clear baseline and restored clear observation',flush=True)
