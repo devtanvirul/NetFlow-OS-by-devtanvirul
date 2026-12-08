@@ -1,3 +1,11 @@
+## Combined portal and billing host qualification passed — 2026-12-08
+
+- Exact review source 04fc84727a4661b5a98f23757f5ae975726b2fee run 48103982781 terminal SUCCESS; host job 147610585724 actual logs: 122 Python tests, native C and staged compile, 11 UI tests passed, zero UI failures. Real nft job 147610585283 SUCCESS: management/subscriber listener isolation, bound IPv4/default deny/revocation, heartbeat/guard, real counters and process-fixture restart. Fresh and restored v5 schema fixtures corrected, portal settings preserved. This qualifies host and isolated network scope only; does not establish native boot/hardware or activation.
+- Owner clarified customer form: Free hides billing, dates and grace fields; Monthly requires relevant billing information. Both default upload/download to zero (unlimited), independent optional limits. Existing SQLite customer defaults and prototype speed inputs already use zero; production customer editor still requires integration. Keep traffic accounting on both. No new optional feature work before firmware blockers.
+- Latest ARM64 SDK 48088887368 failed on upstream archive transport, not compilation. No output BIN; prior experimental 11.11 MiB report only. Integrated 48096488318 still in progress at inspection. Next merge exact host-qualified source (this commit changes documentation only), build the combined Cudy candidate, and address archive transport, integrated boot/openNDS shutdown and target release gates. Personal bill display on trusted customer HTTPS, actual reconnect warning, hardware/guarded topology/restore are still pending. No production contact, release or flash authorization.
+
+---
+
 # Agreed feature scope
 - Responsive admin UI, desktop sidebar/mobile navigation, light/dark modes, editable branding/logo/text/colors, fixed credit Powered by Tanvirul Islam / devtanvirul.com. Clickable metrics and minimal layout; preserve prototype.
 - Bengali captive portal: unknown/pending/approved/free/active/expired/blocked/maintenance states; device MAC guidance (OS changes not performed by browser); requests approval; verified active/free devices bypass portal after reconnect/reboot; no forced HTTPS interception. Local HTTP fallback for non-sensitive guidance; submit sensitive/payment data only over trusted HTTPS.
