@@ -99,6 +99,23 @@ class QmpDiagnosticTest(unittest.TestCase):
                                        'id': 'instruction_bytes',
                                        'arguments': {'command-line': 'xp /16bx 0x0293d01e'}})
 
+    def test_qemu_hmp_crlf_registers(self):
+        early = self.EARLY.replace('\n', '\r\n')
+        later = early.replace('01188b7a', '01188afd')
+        self.assertEqual(low_ram_pc(early), 0x0293d01e)
+        self.assertIsNone(low_ram_pc(early + early))
+        self.assertIsNone(low_ram_pc(early.replace('CR0=00000011', 'CR0=80000011')))
+        self.assertIsNone(low_ram_pc(early.replace('CPU#0', 'CPU#1')))
+        self.EARLY = early
+        result, commands = self.early_exchange(later, self.BYTES.replace('\n', '\r\n'))
+        self.assertEqual(result['instruction_sample'],
+                         {'address': '0x0293d01e', 'bytes': '000102030405060708090a0b0c0d0e0f'})
+        self.assertEqual(len(commands), 5)
+        self.assertEqual(commands[-1]['arguments'], {'command-line': 'xp /16bx 0x0293d01e'})
+        result, commands = self.early_exchange(later.replace('0293d01e', '0293d01f'))
+        self.assertNotIn('instruction_sample', result)
+        self.assertEqual(len(commands), 4)
+
     def test_unsafe_or_moving_pc_never_requests_memory(self):
         self.assertEqual(low_ram_pc(self.EARLY), 0x0293d01e)
         for old, new in [('CPU#0', 'CPU#1'), ('CR0=00000011', 'CR0=80000011'),
