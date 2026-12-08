@@ -1,3 +1,12 @@
+## Verified real DHCP uplink observation lab merged — 2026-12-08
+
+- Exact review source 73984bf2a321ff44f5da7b72fc2c1e6e1ba089ce, [job 147482046581](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48067723199/job/147482046581) terminal SUCCESS. Actual logs confirm five real DHCP lease and kernel observation scenarios (clear, personal overlap, subscriber overlap, enabled guest overlap, disabled guest clear) in disposable namespaces, no external network.
+- Merged exact tested source via PR #3 into main b53e429c8fa7da9cb19464e9cd42f7c4ef6a930c. Comparisons confirm only two expected lab/workflow additions vs pre-merge main, zero review-only commits and seven documentation-only differences vs tested source. No runtime, UI, SQLite, dependency or activation change. No redundant tests.
+- Next implement trusted target observation and topology-aware guarded apply/rollback. Lab DHCP hook is not OpenWrt netifd or production collector. Actual target PPPoE/WISP, IPv6, policy routing, atomic observation, management reachability and hardware remain unqualified. Actual Cudy clean-default evidence requires isolated spare-device lab. Mandatory integrated same-process TCG warm reboot remains open, original 240s deadline unchanged; QEMU 8.2.2 and 8.2.10 timed out in control job 147438187018.
+- Last measured inert experimental Cudy 0.33 image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. Production router, private repository, internet and ZeroTier untouched; flash_authorized=false.
+
+---
+
 ## Real DHCP uplink observation review pending — 2026-12-08
 
 - Review branch setup-dhcp-observation exact source 73984bf2a321ff44f5da7b72fc2c1e6e1ba089ce, [run 48067723199](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48067723199) in progress at inspection. Two new lab/workflow files only. No production runtime, UI, SQLite, dependency or activation change.
