@@ -1,0 +1,29 @@
+name: NetFlow isolated real DHCP uplink observation
+on:
+  push:
+    branches: [setup-dhcp-observation]
+    paths:
+      - 'tests/native-openwrt/dhcp_uplink_observation.py'
+      - 'tests/native-openwrt/uplink_observation.py'
+      - 'src/netconfig.c'
+      - 'src/netconfig.h'
+      - '.github/workflows/setup-dhcp-observation.yml'
+permissions:
+  contents: read
+jobs:
+  dhcp-observation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install lab-only DHCP tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base udhcpc
+      - name: Observe real DHCP leases inside isolated namespaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/netconfig.c -o "$RUNNER_TEMP/libnf-dhcp.so"
+          python3 -m py_compile tests/native-openwrt/dhcp_uplink_observation.py
+          sudo unshare --net -- python3 tests/native-openwrt/dhcp_uplink_observation.py "$RUNNER_TEMP/libnf-dhcp.so"
