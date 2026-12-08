@@ -27,10 +27,28 @@ web_diagnostics(){
  web_probe web-two-running sh -c 'state=$(ubus call service list "{\"name\":\"netflow-web\"}") || exit 1; [ "$(printf "%s\n" "$state" | grep -c "\"running\": true")" = 2 ]'
  web_probe web-process pidof uhttpd
 }
+web_pids(){
+ raw_pids=$(pidof uhttpd) || return 1
+ set -- $raw_pids
+ [ "$#" = 2 ] || return 1
+ case "$1" in ''|0|*[!0-9]*) return 1;; esac
+ case "$2" in ''|0|*[!0-9]*) return 1;; esac
+ [ "$1" != "$2" ] || return 1
+ printf '%s\n' "$1 $2"
+}
+web_replaced(){
+ for prior_pid in $1; do
+  for next_pid in $2; do
+   [ "$prior_pid" != "$next_pid" ] || return 1
+  done
+ done
+}
 wait_web(){
+ web_ready_pids=
  for i in $(seq 1 25); do
-  ubus call service list '{"name":"netflow-web"}' > /tmp/netflow-service.json
-  [ "$(grep -c '"running": true' /tmp/netflow-service.json)" = 2 ] && return 0
+  if ubus call service list '{"name":"netflow-web"}' > /tmp/netflow-service.json &&
+     [ "$(grep -c '"running": true' /tmp/netflow-service.json)" = 2 ] &&
+     web_ready_pids=$(web_pids); then return 0; fi
   sleep 1
  done
  return 1
@@ -227,12 +245,15 @@ EOF
  stage=web-start-readiness
  wait_web
  stage=web-start-pid
- old="$(pidof uhttpd)"
+ old="$web_ready_pids"
  stage=web-restart
  /etc/init.d/netflow-web restart
- for i in $(seq 1 20); do [ "$old" != "$(pidof uhttpd)" ] && break; sleep 1; done
+ for i in $(seq 1 20); do
+  if current=$(web_pids) && web_replaced "$old" "$current"; then break; fi
+  sleep 1
+ done
  wait_web
- [ "$old" != "$(pidof uhttpd)" ]
+ web_replaced "$old" "$web_ready_pids"
  /etc/init.d/firewall restart
  nft list set inet fw4 nf_alive >/dev/null
  wait_web

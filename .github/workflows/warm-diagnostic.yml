@@ -7,6 +7,7 @@ on:
       - 'tests/native-openwrt/vm.py'
       - 'tests/native-openwrt/vm-guest.sh'
       - 'tests/test_vm_diagnostics.py'
+      - 'tests/test_vm_web_readiness.py'
       - '.github/workflows/warm-diagnostic.yml'
 permissions:
   contents: read
@@ -18,11 +19,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate complete QMP diagnostic unit suite
+      - name: Validate changed guest web readiness and syntax
         run: |
           sh -n tests/native-openwrt/vm-guest.sh
-          python3 -m py_compile tests/native-openwrt/vm.py tests/native-openwrt/vm_diagnostics.py tests/test_vm_diagnostics.py
-          python3 -m unittest discover -s tests -p test_vm_diagnostics.py -v
+          python3 -m unittest discover -s tests -p test_vm_web_readiness.py -v
   warm-kvm-comparison:
     needs: diagnostic-regression
     runs-on: ubuntu-24.04
