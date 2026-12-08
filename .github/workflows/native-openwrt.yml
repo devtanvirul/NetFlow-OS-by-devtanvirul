@@ -6,6 +6,8 @@ on:
       - 'scripts/fetch_imagebuilder.sh'
       - 'scripts/build_openwrt.sh'
       - 'tests/native-openwrt/build-stack-image.sh'
+      - 'tests/native-openwrt/vm.py'
+      - 'tests/native-openwrt/vm_diagnostics.py'
       - 'tests/native-openwrt/stack-guest.sh'
       - 'tests/native-openwrt/stack-opennds.init'
       - '.github/workflows/native-openwrt.yml'
@@ -45,7 +47,17 @@ jobs:
       - name: Install isolated VM tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios python3-pexpect fdisk e2fsprogs build-essential libsqlite3-dev libjson-c-dev libssl-dev
       - name: Boot pinned disposable OpenWrt VM, no network adapters
+        env:
+          NF_VM_EVIDENCE_DIR: ${{ runner.temp }}/netflow-vm-evidence
         run: /usr/bin/python3 tests/native-openwrt/vm.py
+      - name: Retain disposable VM evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netflow-native-cold-evidence
+          path: ${{ runner.temp }}/netflow-vm-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
   native-warm-boot:
     if: github.event_name != 'pull_request'
@@ -60,7 +72,16 @@ jobs:
       - name: Actual warm reboot, same disposable QEMU process
         env:
           NF_WARM_REBOOT: "1"
+          NF_VM_EVIDENCE_DIR: ${{ runner.temp }}/netflow-vm-evidence
         run: /usr/bin/python3 tests/native-openwrt/vm.py
+      - name: Retain disposable warm-reboot VM evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netflow-native-warm-evidence
+          path: ${{ runner.temp }}/netflow-vm-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
   native-integrated:
     runs-on: ubuntu-24.04
@@ -83,4 +104,13 @@ jobs:
         env:
           NF_WARM_REBOOT: "1"
           NF_NATIVE_NDS_IMAGE_DIR: ${{ runner.temp }}/netflow-native-stack
+          NF_VM_EVIDENCE_DIR: ${{ runner.temp }}/netflow-vm-evidence
         run: /usr/bin/python3 tests/native-openwrt/vm.py
+      - name: Retain integrated VM serial and reset evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netflow-native-integrated-evidence
+          path: ${{ runner.temp }}/netflow-vm-evidence/
+          if-no-files-found: warn
+          retention-days: 14

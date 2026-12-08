@@ -1,5 +1,8 @@
 """Boot actual pinned OpenWrt in an isolated NIC-less QEMU VM; never a router."""
+import contextlib
 import gzip
+import io
+import platform
 import hashlib
 import json
 import os
@@ -13,6 +16,10 @@ from vm_diagnostics import report as qmp_report
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 WARM=os.environ.get('NF_WARM_REBOOT')=='1'
+EVIDENCE=os.environ.get('NF_VM_EVIDENCE_DIR')
+# This pinned guest is x86_64 BIOS, not AArch64 UEFI. Do not relax the
+# existing 240-second deadline for a different architecture.
+BOOT_TIMEOUT=240
 STACK=os.environ.get('NF_NATIVE_NDS_IMAGE_DIR')
 if STACK and not WARM:raise RuntimeError('integrated native lab requires warm boot mode')
 URL='https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz'
@@ -37,6 +44,17 @@ with tempfile.TemporaryDirectory() as t:
     with gzip.open(compressed,'rb') as a,image.open('wb') as b:shutil.copyfileobj(a,b)
     table=json.loads(subprocess.check_output(['sfdisk','--json',image]))['partitiontable']
     sector=table.get('sectorsize',512); root=table['partitions'][1]
+    evidence=pathlib.Path(EVIDENCE) if EVIDENCE else p/'evidence'
+    evidence.mkdir(mode=0o700,parents=True,exist_ok=True)
+    (evidence/'partition-before.json').write_text(json.dumps(table,indent=2)+'\n')
+    print('LAB: runner='+platform.machine()+' guest=x86_64 accel=tcg firmware=BIOS boot_timeout='+str(BOOT_TIMEOUT),flush=True)
+    (evidence/'architecture.txt').write_text('runner='+platform.machine()+' guest=x86_64 accel=tcg firmware=BIOS timeout='+str(BOOT_TIMEOUT)+'\n'+subprocess.check_output(['qemu-system-x86_64','--version'],text=True))
+    bootpart=table['partitions'][0]; bootimg=p/'boot-partition.img'
+    run('dd',f'if={image}',f'of={bootimg}',f'bs={sector}',f'skip={bootpart["start"]}',f'count={bootpart["size"]}','status=none')
+    with (evidence/'grub-config-offline.txt').open('w') as out:
+        for cfg in ('/boot/grub/grub.cfg','/grub/grub.cfg'):
+            print('debugfs cat '+cfg,file=out,flush=True)
+            subprocess.run(['debugfs','-R','cat '+cfg,bootimg],stdout=out,stderr=subprocess.STDOUT,check=False)
     run('dd',f'if={image}',f'of={part}',f'bs={sector}',f'skip={root["start"]}',f'count={root["size"]}','status=none')
     run('make','-f','packaging/openwrt/native.mk',f'OUT={p}/out','CFLAGS=-Os -Wall -Wextra -Werror','LDFLAGS=-static','LDLIBS=-lm -ldl -pthread',cwd=ROOT)
     stage=p/'stage'; share=stage/'usr/share/netflow-candidate'; lib=stage/'usr/libexec/netflow-candidate'
@@ -78,8 +96,17 @@ with tempfile.TemporaryDirectory() as t:
     reset_log=p/'qemu-reset.log'
     qmp_path=p/'qmp.sock'
     def boot():
-        return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel','tcg,thread=single','-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=240)
+        return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel','tcg,thread=single','-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=BOOT_TIMEOUT)
     q=boot()
+    serial=None
+    def phase(name):
+        global serial
+        q.logfile_read=None
+        if serial is not None: serial.close()
+        serial=(evidence/(name+'-serial.log')).open('w',encoding='utf-8',buffering=1)
+        q.logfile_read=serial
+        print('LAB serial phase:',name,flush=True)
+    phase('01-first-boot')
     def console():
         q.expect('Please press Enter to activate this console')
         q.sendline('')
@@ -106,6 +133,9 @@ with tempfile.TemporaryDirectory() as t:
             # Fixed diagnostics only; guest fixture credentials never printed.
             print(q.before[-2400:])
             raise RuntimeError('guest assertion failed')
+    def guest_evidence():
+        # Fixed read-only commands on synthetic guest only; output is in serial log.
+        command('echo NF_CMDLINE; cat /proc/cmdline; echo NF_PARTITIONS; cat /proc/partitions; echo NF_BLKID; blkid || true; echo NF_MOUNTS; cat /proc/mounts; echo NF_GRUB; for f in /boot/grub/grub.cfg /boot/boot/grub/grub.cfg; do if [ -r "$f" ]; then cat "$f"; fi; done; true')
     def boot_id():
         q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
         q.expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
@@ -114,10 +144,13 @@ with tempfile.TemporaryDirectory() as t:
         console()
         command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
         first_boot=boot_id()
+        guest_evidence()
         command('tar -xzf /root/netflow-lab.tar.gz -C / && sh /root/netflow-lab.sh setup')
         print('PASS: actual QEMU OpenWrt native procd web restart and fw4 reload',flush=True)
         command('sh /root/netflow-lab.sh prepare-reboot')
+        guest_evidence()
         if WARM:
+            phase('02-warm-reboot')
             # Keep the same QEMU process and require a new guest boot sequence.
             q.sendline('sync; reboot')
             console()
@@ -126,17 +159,22 @@ with tempfile.TemporaryDirectory() as t:
             q.expect(pexpect.EOF,timeout=90)
             q.close()
             q=boot()
+            phase('02-cold-reboot')
             console()
         command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
+        guest_evidence()
         if boot_id()==first_boot:raise RuntimeError('guest kernel did not reboot')
         command('sh /root/netflow-lab.sh reboot-check')
         print('PASS: actual QEMU '+('warm reboot' if WARM else 'cold boot')+' preserved device identity and restored native web service',flush=True)
         if STACK:
             command('sh /root/stack-guest.sh setup')
             before_stack_boot=boot_id()
+            guest_evidence()
+            phase('03-integrated-warm-reboot')
             q.sendline('sync; reboot')
             console()
             command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null')
+            guest_evidence()
             if boot_id()==before_stack_boot:raise RuntimeError('integrated guest did not reboot')
             command('sh /root/stack-guest.sh check')
             print('PASS: actual integrated native musl openNDS/procd/fw4/uhttpd boot and restart',flush=True)
@@ -146,7 +184,14 @@ with tempfile.TemporaryDirectory() as t:
             with reset_log.open('rb') as debug:
                 debug.seek(max(0,reset_log.stat().st_size-4096))
                 print('QEMU reset diagnostics:',debug.read(4096).decode('utf-8','replace'),flush=True)
-        qmp_report(qmp_path)
+        capture=io.StringIO()
+        with contextlib.redirect_stdout(capture): qmp_report(qmp_path)
+        print(capture.getvalue(),end='',flush=True)
+        (evidence/'qmp-timeout.txt').write_text(capture.getvalue())
         raise
     finally:
         q.close(force=True)
+        if serial is not None: serial.close()
+        if reset_log.exists(): shutil.copyfile(reset_log,evidence/'qemu-reset.log')
+        with (evidence/'partition-after.json').open('w') as out:
+            subprocess.run(['sfdisk','--json',image],stdout=out,stderr=subprocess.STDOUT,check=False)
