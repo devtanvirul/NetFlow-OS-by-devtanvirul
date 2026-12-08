@@ -1,0 +1,20 @@
+name: NetFlow prototype date format
+on:
+  push:
+    branches: [ui-date-format]
+    paths:
+      - 'prototype/index.html'
+      - 'tests/test_prototype_date_ui.mjs'
+      - '.github/workflows/ui-date-format.yml'
+permissions:
+  contents: read
+jobs:
+  date-format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify prototype date presentation and ISO storage boundary
+        run: TZ=Asia/Dhaka node tests/test_prototype_date_ui.mjs
