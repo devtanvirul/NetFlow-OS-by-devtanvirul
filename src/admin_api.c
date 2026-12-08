@@ -266,6 +266,22 @@ int main(void){
   json_object_object_add(out,"saved",json_object_new_boolean(0));
   status=200;goto done;
  }
+ /* Public generic notice only; no customer-specific values, URLs or HTML rendering. */
+ if(!strcmp(path,"/settings/portal")){
+  if(!admin){status=403;goto done;}
+  if(write){
+   if(strcmp(env("HTTP_ORIGIN"),"https://" NF_ADMIN_ADDR)){status=403;goto done;}
+   const char *title,*message;
+   CHECK(json_object_object_length(in)==2&&textfield(in,"grace_title",&title,0,240)&&textfield(in,"grace_message",&message,0,1200)&&
+    ((!*title&&!*message)|| (strspn(title," ")<strlen(title)&&strspn(message," ")<strlen(message))));
+   DB(prep(d,&s,"UPDATE portal_settings SET grace_title=?1,grace_message=?2 WHERE singleton=1")&&txt(s,1,title)&&txt(s,2,message)&&sqlite3_step(s)==SQLITE_DONE&&sqlite3_changes(d)==1);
+   DB(audit(d,&s,actor,path,"portal_settings",now));
+  }
+  DB(prep(d,&s,"SELECT grace_title,grace_message FROM portal_settings WHERE singleton=1")&&sqlite3_step(s)==SQLITE_ROW);
+  out=json_object_new_object();DB(out);
+  for(int i=0;i<2;i++){const unsigned char *v=sqlite3_column_text(s,i);DB(v);json_object_object_add(out,sqlite3_column_name(s,i),json_object_new_string((const char*)v));}
+  status=200;goto done;
+ }
  /* Independent business settings transaction; does not change existing customer fees. */
  if(!strcmp(path,"/settings/business")){
   if(!admin){status=403;goto done;}

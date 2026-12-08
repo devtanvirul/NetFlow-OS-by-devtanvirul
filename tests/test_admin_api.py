@@ -26,7 +26,7 @@ class AdminAPI(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.path = pathlib.Path(self.directory.name) / 'test.sqlite'
         self.db = sqlite3.connect(self.path)
-        for migration in sorted((ROOT / 'db').glob('00*.sql')):
+        for migration in sorted((ROOT / 'db').glob('*.sql')):
             self.db.executescript(migration.read_text())
         self.admin, self.viewer, self.expired, self.revoked = [secrets.token_hex(32) for _ in range(4)]
         now = int(time.time())
@@ -134,6 +134,29 @@ class AdminAPI(unittest.TestCase):
         before=self.path.read_bytes()
         self.assertEqual(self.call(path),(200,dict(transaction_id=tid,outcome='unresolved')))
         self.assertEqual(self.path.read_bytes(),before)
+    def test_portal_settings(self):
+        path='/settings/portal'
+        origin={'HTTP_ORIGIN':'https://192.168.1.1'}
+        default=dict(grace_title='',grace_message='')
+        data=dict(grace_title='বিল পরিশোধ',grace_message='Please pay "now" <text>')
+        self.assertEqual(self.call(path),(200,default))
+        self.assertEqual(self.call(path,token=self.viewer)[0],403)
+        self.assertEqual(self.call(path,'POST',data=data)[0],403)
+        self.assertEqual(self.call(path,'POST',data=data,token=self.viewer,**origin)[0],403)
+        for bad in [dict(grace_title=''),dict(grace_title=' '*2),dict(grace_message='x'*1201),dict(grace_message='a\nb')]:
+            self.assertEqual(self.call(path,'POST',data={**data,**bad},**origin)[0],400)
+        self.assertEqual(self.call(path,'POST',data=data,**origin),(200,data))
+        self.assertEqual(self.call(path),(200,data))
+        self.assertEqual(self.db.execute("SELECT subject FROM admin_audit WHERE action=?",(path,)).fetchone(),('portal_settings',))
+        self.db.execute("CREATE TRIGGER fail_portal_audit BEFORE INSERT ON admin_audit BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        self.db.commit()
+        self.assertEqual(self.call(path,'POST',data=default,**origin)[0],500)
+        self.assertEqual(self.call(path),(200,data))
+        self.db.execute('DROP TRIGGER fail_portal_audit');self.db.commit()
+        self.assertEqual(self.call(path,'POST',data=default,**origin),(200,default))
+        self.db.execute('DROP TABLE portal_settings');self.db.commit()
+        self.assertEqual(self.call(path)[0],500)
+        self.assertEqual(self.call('/customers')[0],200)
     def test_business_settings(self):
         path='/settings/business'
         origin={'HTTP_ORIGIN':'https://192.168.1.1'}

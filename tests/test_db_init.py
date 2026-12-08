@@ -32,6 +32,7 @@ class FirstBoot(unittest.TestCase):
             self.assertEqual(d.execute('pragma user_version').fetchone(),(5,))
             self.assertEqual(d.execute("SELECT count(*) FROM sqlite_master WHERE name='setup_audit_outcome_idx' AND type='index'").fetchone(),(1,))
             self.assertEqual(d.execute("SELECT count(*) FROM sqlite_master WHERE name='setup_generation_audit_idx' AND type='index'").fetchone(),(1,))
+            self.assertEqual(d.execute('SELECT grace_title,grace_message FROM portal_settings').fetchone(),('',''))
             self.assertEqual(d.execute('select * from accounting_settings').fetchone(),(1,15,60))
             self.assertEqual(d.execute('select * from business_settings').fetchone(),(1,'NetFlow OS','#c2410c','',0))
             self.assertEqual(d.execute('select count(*) from admin_credentials').fetchone(),(0,))

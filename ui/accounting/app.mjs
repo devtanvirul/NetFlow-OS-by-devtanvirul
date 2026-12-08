@@ -22,11 +22,11 @@ export function personalRows(v){
 }
 if(typeof document!=='undefined'){
  const $=id=>document.getElementById(id),base='/cgi-bin/netflow-admin';
- let token='',timer=0,epoch=0,busy=false,canWrite=false,collection=15,controller=null,billing=null,pending=null;
+ let token='',timer=0,epoch=0,busy=false,canWrite=false,collection=15,controller=null,billing=null,pending=null,portalLoaded=false;
  const message=s=>$('message').textContent=s;
  const clearSnapshot=()=>{$('state').textContent='Unavailable';$('up').textContent='—';$('down').textContent='—';$('age').textContent='No verified sample.'};
  function schedule(){clearTimeout(timer);if(token&&!document.hidden&&!busy)timer=setTimeout(refresh,pollDelay(collection))}
- function reset(){clearPersonal();$('personal-panel').hidden=true;clearBilling();$('billing-customer').replaceChildren();$('billing-panel').hidden=true;epoch++;token='';clearTimeout(timer);controller?.abort();controller=null;busy=false;canWrite=false;$('signin').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';clearSnapshot();$('save').disabled=true;$('collection').disabled=true;$('checkpoint').disabled=true}
+ function reset(){portalLoaded=false;$('portal-panel').hidden=true;$('portal-form').reset();$('portal-save').disabled=true;$('grace-title').disabled=true;$('grace-message').disabled=true;clearPersonal();$('personal-panel').hidden=true;clearBilling();$('billing-customer').replaceChildren();$('billing-panel').hidden=true;epoch++;token='';clearTimeout(timer);controller?.abort();controller=null;busy=false;canWrite=false;$('signin').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';clearSnapshot();$('save').disabled=true;$('collection').disabled=true;$('checkpoint').disabled=true}
  async function request(path,data,auth=true){
   if(location.protocol!=='https:')throw Error('Trusted HTTPS is required.');
   const abort=new AbortController();controller=abort;const timeout=setTimeout(()=>abort.abort(),8000);
@@ -37,7 +37,7 @@ if(typeof document!=='undefined'){
    return await res.json();
   }finally{clearTimeout(timeout);if(controller===abort)controller=null}
  }
- function choices(){billingButtons();$('personal-refresh').disabled=busy||!canWrite;let c=Number($('collection').value);for(const opt of $('checkpoint').options)opt.disabled=Number(opt.value)<c;if(Number($('checkpoint').value)<c)$('checkpoint').value='60';$('save').disabled=!canWrite||busy||!validCadence(c,Number($('checkpoint').value))}
+ function choices(){billingButtons();$('portal-load').disabled=busy||!canWrite;$('portal-save').disabled=busy||!canWrite||!portalLoaded;$('grace-title').disabled=busy||!canWrite||!portalLoaded;$('grace-message').disabled=busy||!canWrite||!portalLoaded;$('personal-refresh').disabled=busy||!canWrite;let c=Number($('collection').value);for(const opt of $('checkpoint').options)opt.disabled=Number(opt.value)<c;if(Number($('checkpoint').value)<c)$('checkpoint').value='60';$('save').disabled=!canWrite||busy||!validCadence(c,Number($('checkpoint').value))}
  function applySettings(v){if(!validCadence(v.collection_seconds,v.checkpoint_seconds)||typeof v.can_write!=='boolean')throw Error('Invalid settings response.');
   collection=v.collection_seconds;canWrite=v.can_write;$('collection').value=String(collection);$('checkpoint').value=String(v.checkpoint_seconds);$('collection').disabled=!canWrite;$('checkpoint').disabled=!canWrite;
   $('window').textContent='Stored cadence: '+collection+'s / '+v.checkpoint_seconds+'s · nominal unsaved window ~'+(collection+v.checkpoint_seconds+5)+'s (not guaranteed).';choices()}
@@ -66,7 +66,10 @@ if(typeof document!=='undefined'){
  async function run(task){if(busy)return;busy=true;clearTimeout(timer);const e=epoch;$('refresh').disabled=true;choices();try{await task()}catch(err){if(e===epoch||!token)message(err.message||'Request failed.')}finally{if(e===epoch){busy=false;$('refresh').disabled=false;choices();schedule()}}}
  function refresh(){if(!token||document.hidden)return;run(async()=>{try{await snapshot();message('')}catch(e){clearSnapshot();throw e}})}
  $('login').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const password=$('password').value;$('password').value='';const v=await request('/login',{username:$('username').value,password},false);if(typeof v.token!=='string'||!/^[a-f0-9]{64}$/.test(v.token))throw Error('Invalid session response.');
-  token=v.token;try{applySettings(await request('/settings/accounting'));$('billing-panel').hidden=!canWrite;$('personal-panel').hidden=!canWrite;$('signin').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;await snapshot();message('')}catch(err){reset();throw err}})});
+  token=v.token;try{applySettings(await request('/settings/accounting'));$('billing-panel').hidden=!canWrite;$('personal-panel').hidden=!canWrite;$('portal-panel').hidden=!canWrite;$('signin').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;await snapshot();message('')}catch(err){reset();throw err}})});
+ function portalValues(v){if(typeof v.grace_title!=='string'||typeof v.grace_message!=='string')throw Error('Invalid portal response.');$('grace-title').value=v.grace_title;$('grace-message').value=v.grace_message;portalLoaded=true}
+ $('portal-load').addEventListener('click',()=>run(async()=>{portalLoaded=false;portalValues(await request('/settings/portal'));message('Portal message loaded.')}));
+ $('portal-form').addEventListener('submit',e=>{e.preventDefault();if(!canWrite||!portalLoaded)return;const data={grace_title:$('grace-title').value,grace_message:$('grace-message').value};const size=v=>new TextEncoder().encode(v).length;if(size(data.grace_title)>240||size(data.grace_message)>1200){message('Message exceeds the UTF-8 byte limit.');return}run(async()=>{portalValues(await request('/settings/portal',data));message('Portal message saved. Billing and network access are unchanged.')})});
  $('settings').addEventListener('submit',e=>{e.preventDefault();const c=Number($('collection').value),k=Number($('checkpoint').value);if(!canWrite||!validCadence(c,k))return;run(async()=>{applySettings(await request('/settings/accounting',{collection_seconds:c,checkpoint_seconds:k}));message('Configuration saved. Runtime applies it at a subsequent policy tick.')})});
  $('collection').addEventListener('change',choices);$('checkpoint').addEventListener('change',choices);$('refresh').addEventListener('click',refresh);
  $('logout').addEventListener('click',()=>{if(busy){reset();message('Local session cleared. Server revocation was not confirmed.');return}run(async()=>{try{await request('/logout',{});reset();message('Signed out.')}catch(e){reset();throw Error('Local session cleared. Server revocation was not confirmed.')}})});
