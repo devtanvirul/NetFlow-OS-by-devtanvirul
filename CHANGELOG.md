@@ -1,3 +1,14 @@
+## Default ImageBuilder isolation checkpoint — 2026-12-08
+
+- Stock official image control source 1a67c00398d96782180a442592085c9b77a0d65e [job 147338830980](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48026042984/job/147338830980) completed successfully: cold boot and fw4 readiness PASS; same QEMU PC/TCG process, guest reboot and changed boot ID within 240s PASS. QEMU 8.2.2. This is diagnostic only.
+- Integrated source b242eeaeb2f43afaebdeae1ff51d89889f60e638 [job 147316316524](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48019328698/job/147316316524) previously verified signed x86 packages, guest procd/web/fw4 and durable unconfirmed transaction, but timed out on the first warm reboot after GRUB selected OpenWrt. KVM comparison and readiness regression passed, not a substitute for mandatory integrated TCG.
+- Source comparison: stock control uses published pinned ext4 image, same PC/TCG single-thread, 512 MiB, 1 vCPU, virtio and no NIC. Integrated path builds generic ext4 using pinned ImageBuilder with local signed APKs, overlay and disabled services, then injects a fixture with debugfs and runs guest setup before reboot. Stock pass does not identify which difference causes the stall.
+- Review branch warm-boot-diagnostic commit 40a1795ef086eb0ac6c1cdf8c3ec2140f44cd7fe adds .github/workflows/imagebuilder-pc-warm.yml: pinned x86 ImageBuilder SHA, default generic ext4 image with no custom packages, SDK or fixture injection, reuse unchanged PC/TCG boot harness with local image URI/hash. [Run 48027590383](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48027590383) in progress; no pass claimed. Subsequent stock harness labels in that job mean the locally generated default image, as explicitly logged. No release gates changed.
+- ARM64 source 6f4f263bf14df7f005f185b4e6c666e6344bbc08 [job 147334109269](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48024634702/job/147334109269) still running image build after syntax success. No image qualification, final transfer evidence or size yet. Do not duplicate.
+- Next: inspect exact-source terminal ARM64 and default ImageBuilder jobs. If default image stalls, compare boot partition/GRUB and QMP evidence against official stock; if it passes, isolate unmodified integrated image from fixture/setup effects before changing runtime or emulator. Preserve mandatory integrated same-process warm reboot/security checks, existing deadlines and all release gates. No runtime/UI/schema changes or production router, internet/ZeroTier or private repository contact.
+
+---
+
 # Changelog
 
 Current checkpoint index: [NEXT_TASK.md](NEXT_TASK.md), [VERIFIED_TESTS.md](VERIFIED_TESTS.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
