@@ -1,0 +1,25 @@
+name: NetFlow stock PC TCG warm reboot control
+on:
+  push:
+    branches: [warm-boot-diagnostic]
+    paths:
+      - 'tests/native-openwrt/stock_pc_warm.py'
+      - '.github/workflows/stock-pc-warm.yml'
+permissions:
+  contents: read
+jobs:
+  stock-pc-warm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated boot control tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios python3-pexpect
+      - name: Check control syntax
+        run: /usr/bin/python3 -m py_compile tests/native-openwrt/stock_pc_warm.py
+      - name: Same-process stock warm reboot (no NIC, no NetFlow packages)
+        run: |
+          qemu-system-x86_64 --version
+          /usr/bin/python3 tests/native-openwrt/stock_pc_warm.py
