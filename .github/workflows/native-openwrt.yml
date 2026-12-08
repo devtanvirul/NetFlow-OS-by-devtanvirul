@@ -1,6 +1,11 @@
 name: NetFlow native OpenWrt lab
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/native-openwrt/stack-guest.sh'
+      - 'tests/native-openwrt/stack-opennds.init'
+      - '.github/workflows/native-openwrt.yml'
   push:
     branches: [main]
     paths:
@@ -15,6 +20,7 @@ permissions:
   contents: read
 jobs:
   native-userspace:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -26,6 +32,7 @@ jobs:
       - name: Native uhttpd, fw4 and real browser tests (no host mounts or external network)
         run: docker run --rm --privileged --network none --tmpfs /tmp --tmpfs /run netflow-native-lab
   native-boot:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,6 +45,7 @@ jobs:
         run: /usr/bin/python3 tests/native-openwrt/vm.py
 
   native-warm-boot:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

@@ -15,6 +15,16 @@ nft_table_absent(){
  printf '%s\n' "$nf_tables" | grep -Fxq "table $1 $2" || nf_rc=$?
  [ "$nf_rc" = 1 ]
 }
+# Emit only fixed diagnostic categories after the original readiness deadline.
+stack_diagnostics(){
+ running opennds || echo 'FAIL: readiness opennds procd instance'
+ running netflow-reconcile || echo 'FAIL: readiness reconcile procd instance'
+ [ "$(ubus call service list '{"name":"netflow-web"}' | grep -c '"running": true')" = 2 ] || echo 'FAIL: readiness two web instances'
+ nft list table inet nds_filter >/dev/null 2>&1 || echo 'FAIL: readiness nds_filter table'
+ nft list set inet fw4 nf_alive >/dev/null 2>&1 || echo 'FAIL: readiness nf_alive set'
+ nft_table_absent inet nf_boot || echo 'FAIL: readiness boot guard not absent'
+ "$root/reconcile-nds" --nds-ready >/dev/null 2>&1 || echo 'FAIL: readiness native nds control'
+}
 wait_stack(){
  for i in $(seq 1 60); do
   if running opennds && running netflow-reconcile &&
@@ -25,6 +35,7 @@ wait_stack(){
      "$root/reconcile-nds" --nds-ready; then return 0; fi
   sleep 1
  done
+ stack_diagnostics
  return 1
 }
 wait_stopped(){
@@ -83,15 +94,23 @@ if [ "$1" = setup ]; then
   chmod 755 "/etc/init.d/$n"
   "/etc/init.d/$n" enable
  done
- stage=initial-stack
+ stage=initial-guard
  "$root/reconcile" --guard
+ stage=initial-topology
  /etc/init.d/stack-topology start
+ stage=initial-network
  /etc/init.d/network restart
+ stage=initial-dnsmasq
  /etc/init.d/dnsmasq restart
+ stage=initial-firewall
  /etc/init.d/firewall restart
+ stage=initial-opennds
  /etc/init.d/stack-opennds start
+ stage=initial-reconcile
  /etc/init.d/netflow-reconcile start
+ stage=initial-web
  /etc/init.d/netflow-web restart
+ stage=initial-readiness
  wait_stack
  echo 'PASS: actual native openNDS, fw4, policy and two uhttpd listeners started under procd'
  sync
