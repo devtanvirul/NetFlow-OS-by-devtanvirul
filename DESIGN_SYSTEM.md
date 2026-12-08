@@ -107,3 +107,7 @@ See PROGRESS.md, TESTING.md, HANDOVER.md and RELEASE_GATES.md for exact job evid
 ## Owner-approved calendar date presentation — 2026-12-08
 
 Display dates throughout the final UI as DD/MM/YYYY (e.g. 08/12/2026). Retain ISO YYYY-MM-DD for storage, API, billing calculations and machine-readable CSV. Reject invalid calendar dates on input; never infer ambiguous legacy localized timestamps. Prototype change verified in job 147489031677, merge 6edc7e395f61b39abc64bb2791799b67182f6976. Final integrated UI and browser validation remain pending.
+
+## Owner-approved connection attribution and MAC roaming — 2026-12-08
+
+Default automatic router/AP and connection-type attribution where verified telemetry exists, with Unknown fallback and manual selection/custom label. Labels are display/management metadata only, never an authorization restriction. Approved observed MAC and account status determine access across bridged subscriber APs; NAT only exposes the downstream router WAN MAC, and changed MAC requires approval. Preserve subscriber isolation, existing database compatibility and authorization safeguards. Prototype behavior verified in job 147492391116; actual telemetry, browser integration and physical roaming pending.
