@@ -62,7 +62,8 @@ def sample(path):
         pc=re.search(r'\b(RIP|EIP)=([0-9a-fA-F]{8,16})\b',reg)
         cr0=re.search(r'\bCR0=([0-9a-fA-F]{8,16})\b',reg)
         # Do not read arbitrary guest/MMIO memory. Only the flat early-boot
-        # region observed in the failing x86 lab; raw disassembly stays local.
+        # region observed in the failing x86 lab. This harness accepts only
+        # the pinned unmodified stock image; full stock samples may be printed.
         disasm=None
         if (pc and pc[1]=='EIP' and cr0 and int(cr0[1],16)&0x80000001==1
             and re.search(r'(?mi)^CS[ \t]*=[0-9a-f]{4}[ \t]+00000000[ \t]+ffffffff[ \t]+[0-9a-f]{8}[^\n]*\bCS32\b',reg)
@@ -71,7 +72,9 @@ def sample(path):
         return {'status':state if state in ('running','paused','shutdown','prelaunch') else 'other',
                 'pc':pc[1]+'='+pc[2].lower() if pc else 'unavailable',
                 'cr0':cr0[1].lower() if cr0 else 'unavailable',
-                'disassembly_sha256':hashlib.sha256(disasm.encode()).hexdigest() if isinstance(disasm,str) and disasm.strip() else None}
+                'registers':reg,
+                'disassembly':disasm,
+                'disassembly_note':None if disasm is not None else 'outside approved flat 32-bit early-boot RAM range'}
 
 def series(path, label, origin):
     for i in range(COUNT):
@@ -81,8 +84,14 @@ def series(path, label, origin):
             data=sample(path)
         except (OSError,ValueError,TimeoutError,TypeError,AttributeError):
             data={'status':'sample-unavailable'}
-        # Constructed allowlist, no arbitrary QMP/guest strings.
+        # Full stock-only register/disassembly output; no guest disk/config dump.
+        registers=data.pop('registers',None)
+        disassembly=data.pop('disassembly',None)
         print(json.dumps({'phase':label,'sample':i+1,'seconds':round(time.monotonic()-origin,3),**data}),flush=True)
+        if registers is not None:
+            print('info registers:\n'+registers,flush=True)
+        if disassembly is not None:
+            print('x/10i $eip:\n'+disassembly,flush=True)
 
 def boot_id(q,start):
     def expect(pattern):

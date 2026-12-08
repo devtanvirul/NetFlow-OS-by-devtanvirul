@@ -14,9 +14,22 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -m 700 "$work/gnupg"
 export GNUPGHOME="$work/gnupg"
-gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "$primary"
-gpg --batch --with-colons --fingerprint "$primary" > "$work/fpr"
-test "$(awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}' "$work/fpr")" = "$primary"
+# The keyserver transports public bytes; the independent OpenWrt keyring
+# commit pins the trust identity, not the keyserver's response.
+keyserver=hkps://keyserver.ubuntu.com
+official=https://git.openwrt.org/keyring/
+echo "GPG public key source: $keyserver"
+echo "Official fingerprint source: $official (commit 6b42a5c8b7dc049b899869b2a1b94daf69ceb2f5)"
+echo "Expected primary fingerprint: $primary"
+echo "Expected signing subkey fingerprint: $signer"
+gpg --batch --keyserver "$keyserver" --recv-keys "$primary"
+gpg --batch --with-colons --with-subkey-fingerprint --fingerprint "$primary" > "$work/fpr"
+actual_primary=$(awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}' "$work/fpr")
+actual_signers=$(awk -F: '$1=="sub"{p=1;next} p&&$1=="fpr"{print $10;p=0}' "$work/fpr")
+printf 'Imported primary fingerprint: %s\nImported subkey fingerprint(s):\n%s\n' "$actual_primary" "$actual_signers"
+test "$actual_primary" = "$primary"
+printf '%s\n' "$actual_signers" | grep -Fxq "$signer"
+echo 'PASS imported public key fingerprint and expected signing subkey match'
 gpg --batch --export "$primary" > "$work/trusted.gpg"
 fetch() {
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 "$base/$1" -o "$work/$1"
@@ -26,6 +39,7 @@ fetch sha256sums.asc
 gpgv --keyring "$work/trusted.gpg" --status-fd 1 "$work/sha256sums.asc" "$work/sha256sums" > "$work/status"
 # Only the documented full signing subkey and primary key are accepted.
 awk -v s="$signer" -v p="$primary" '$1=="[GNUPG:]"&&$2=="VALIDSIG"{n++;if($3==s&&$NF==p)ok++} END{exit !(n==1&&ok==1)}' "$work/status"
+awk '$1=="[GNUPG:]"&&$2=="VALIDSIG"{print "Verified signature signer: "$3"; verified primary: "$NF}' "$work/status"
 echo "PASS sha256sums signature, signer=$signer"
 test "$(awk -v n="$name" '$2==n || $2=="*"n {print $1}' "$work/sha256sums")" = "$pin"
 fetch "$name"
