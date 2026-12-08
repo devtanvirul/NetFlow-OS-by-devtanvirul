@@ -1,3 +1,13 @@
+## Cudy source-derived private network baseline review pending — 2026-12-08
+
+- Review branch setup-cudy-defaults exact source 2e4fd088e908166be18d7aba1f748c9226978e88, [run 48065356593](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48065356593) in progress at inspection; no PASS or merge claimed.
+- Independently inspected pinned upstream OpenWrt v25.12.6 commit 64900e756efa667774214f9c6b17c113222e01f7: filogic 02_network blob b60e3062dd8ace6d81f09ee1f52047628ee54d40 fallback selects lan1–lan4 and wan; Cudy WR3000S v1 DTSI blob 39da487cb6e9e22cd37d597ffd311420a97a7d42 confirms logical labels; config_generate blob 18fae054d4d9390914c5f1b2bab065c2cd2e8b7a generates anonymous br-lan, loopback/globals and DHCP/IPv6 defaults. These are source facts, not measured hardware or actual stock configuration. Directly layering the fresh planner onto stock defaults risks duplicate bridge/stale WAN6.
+- Review adds lab-only exact canonical fixture acceptance, five rejection cases, real UCI pre-read and private normalization retaining loopback/globals, and six plan readbacks with stale stock topology excluded. Wireless and DHCP remain synthetic, no physical radio/MAC/IPv6 qualification. No arbitrary configuration import, active writes or package/runtime changes.
+- Next inspect exact run logs and fix only affected failures; merge only after qualified evidence. Then obtain actual Cudy clean-default evidence in spare-device/off-router lab, handle full trusted baseline and upstream observation, guarded apply/rollback. Mandatory integrated same-process TCG warm reboot remains open: QEMU versions 8.2.2 and 8.2.10 both timed out in control job 147438187018; original 240s integrated deadline unchanged.
+- Prior synthetic real-UCI six cases (job 147467652673) remain verified. Last measured inert 0.33 Cudy image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec; predates new planners. No production router, internet, ZeroTier or private repository access/change. flash_authorized=false.
+
+---
+
 ## Verified real UCI private staging lab merged — 2026-12-08
 
 - Exact review source cf24274ffde16ad49eaddd1b4305c5f6af2135c1 [job 147467652673](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48063576947/job/147467652673) terminal SUCCESS. Actual logs confirm pinned OpenWrt 25.12.6 UCI extraction without boot and all six private batch/commit/readback cases: Ethernet DHCP, PPPoE and WISP, each with guest off/on. Exact section lists, radio-disabled baseline, isolated /etc/config canaries and empty delta checks passed. Synthetic clean baseline, not actual Cudy stock-default migration, live DHCP or production staging qualification.
