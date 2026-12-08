@@ -30,4 +30,15 @@ nf_ledger_status nf_ledger_defer(sqlite3 *db,int64_t customer_id,nf_date expecte
  * Trusted caller must separately authorize access and validate customer existence. */
 typedef struct { int64_t balance_minor, unpaid_minor; int unpaid_periods, partial_periods; } nf_deferred_summary;
 nf_ledger_status nf_ledger_deferred_summary(sqlite3 *db,int64_t customer_id,nf_deferred_summary *out);
+/* Read-only quote for exactly one upcoming renewal during grace.
+ * Requires a caller-owned SQLite transaction and a separately authenticated,
+ * authorized customer identity. No endpoint or payment action is implied.
+ * Positive posted balance is debt; negative balance is credit.
+ * Result unchanged on failure; no implicit charge, renewal or receipt. */
+typedef struct {
+ int64_t monthly_minor, posted_balance_minor, deferred_minor, payable_minor;
+ int unpaid_deferred_periods;
+ nf_date cycle_end, grace_until, renewed_end;
+} nf_grace_quote;
+nf_ledger_status nf_ledger_grace_quote(sqlite3 *db,int64_t customer_id,nf_date today,nf_grace_quote *out);
 #endif
