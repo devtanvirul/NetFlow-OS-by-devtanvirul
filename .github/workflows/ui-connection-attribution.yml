@@ -1,0 +1,23 @@
+name: NetFlow prototype connection attribution
+on:
+  push:
+    branches: [ui-connection-attribution]
+    paths:
+      - 'prototype/index.html'
+      - 'tests/test_prototype_connection_ui.mjs'
+      - '.github/workflows/ui-connection-attribution.yml'
+permissions:
+  contents: read
+jobs:
+  attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify UI attribution and unchanged date format
+        run: |
+          set -euo pipefail
+          TZ=Asia/Dhaka node tests/test_prototype_connection_ui.mjs
+          TZ=Asia/Dhaka node tests/test_prototype_date_ui.mjs
