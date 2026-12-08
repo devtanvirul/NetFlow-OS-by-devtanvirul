@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libsqlite3-dev libjson-c-dev libssl-dev
       - name: Affected admin contract and UI logic
         run: |
           python3 tests/test_admin_api.py -v
