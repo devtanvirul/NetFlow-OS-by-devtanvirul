@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#define _DEFAULT_SOURCE
+#include "uplink_observation.h"
+#include <arpa/inet.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <net/if.h>
+#include <poll.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+struct snapshot {
+ unsigned index, prefix, addresses, defaults;
+ struct in_addr local, gateway;
+};
+static int64_t millis(void){
+ struct timespec t;
+ if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
+ return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;
+}
+static int copy_attr(const struct rtattr *a,void *out,size_t size){
+ if(RTA_PAYLOAD(a)!=size)return 0;
+ memcpy(out,RTA_DATA(a),size);return 1;
+}
+static int address(const struct nlmsghdr *h,struct snapshot *s){
+ if(h->nlmsg_len<NLMSG_LENGTH(sizeof(struct ifaddrmsg)))return 0;
+ const struct ifaddrmsg *m=NLMSG_DATA(h);
+ if(m->ifa_family!=AF_INET||m->ifa_index!=s->index)return 1;
+ if(++s->addresses!=1||m->ifa_scope!=RT_SCOPE_UNIVERSE||m->ifa_prefixlen<1||m->ifa_prefixlen>32)return 0;
+ unsigned flags=m->ifa_flags;int local=0,peer=0,have_flags=0,have_cache=0;
+ struct in_addr other={0};struct ifa_cacheinfo cache={0};
+ int n=IFA_PAYLOAD(h);
+ for(struct rtattr *a=IFA_RTA(m);RTA_OK(a,n);a=RTA_NEXT(a,n)){
+  switch(a->rta_type){
+   case IFA_LOCAL:if(local++||!copy_attr(a,&s->local,sizeof s->local))return 0;break;
+   case IFA_ADDRESS:if(peer++||!copy_attr(a,&other,sizeof other))return 0;break;
+   case IFA_FLAGS:if(have_flags++||!copy_attr(a,&flags,sizeof flags))return 0;break;
+   case IFA_CACHEINFO:if(have_cache++||!copy_attr(a,&cache,sizeof cache))return 0;break;
+   default:break;
+  }
+ }
+ if(n||!local||!peer||other.s_addr!=s->local.s_addr||
+    (flags&(IFA_F_TENTATIVE|IFA_F_DADFAILED|IFA_F_DEPRECATED))||
+    (have_cache&&(!cache.ifa_valid||!cache.ifa_prefered)))return 0;
+ s->prefix=m->ifa_prefixlen;return 1;
+}
+static int route(const struct nlmsghdr *h,struct snapshot *s){
+ if(h->nlmsg_len<NLMSG_LENGTH(sizeof(struct rtmsg)))return 0;
+ const struct rtmsg *m=NLMSG_DATA(h);
+ if(m->rtm_family!=AF_INET||m->rtm_dst_len!=0)return 1;
+ unsigned table=m->rtm_table,index=0;
+ struct in_addr gw={0};
+ int n=RTM_PAYLOAD(h),have_table=0,have_index=0,have_gw=0,unsupported=0;
+ for(struct rtattr *a=RTM_RTA(m);RTA_OK(a,n);a=RTA_NEXT(a,n)){
+  switch(a->rta_type){
+   case RTA_TABLE:if(have_table++||!copy_attr(a,&table,sizeof table))return 0;break;
+   case RTA_OIF:if(have_index++||!copy_attr(a,&index,sizeof index))return 0;break;
+   case RTA_GATEWAY:if(have_gw++||!copy_attr(a,&gw,sizeof gw))return 0;break;
+   case RTA_MULTIPATH:case RTA_NH_ID:case RTA_VIA:unsupported=1;break;
+   default:break;
+  }
+ }
+ if(n)return 0;
+ if(table!=RT_TABLE_MAIN)return 1;
+ if(++s->defaults!=1||m->rtm_type!=RTN_UNICAST||m->rtm_src_len||
+    (m->rtm_flags&(RTNH_F_DEAD|RTNH_F_LINKDOWN))||unsupported||
+    !have_index||index!=s->index||!have_gw)return 0;
+ s->gateway=gw;return 1;
+}
+static int dump(unsigned type,struct snapshot *s,int64_t end){
+ int fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC|SOCK_NONBLOCK,NETLINK_ROUTE);
+ if(fd<0)return 0;
+ int ok=0;
+ struct {struct nlmsghdr h;union {struct ifaddrmsg a;struct rtmsg r;} body;} req={0};
+ struct sockaddr_nl kernel={.nl_family=AF_NETLINK};
+ req.h.nlmsg_type=(unsigned short)type;req.h.nlmsg_flags=NLM_F_REQUEST|NLM_F_DUMP;req.h.nlmsg_seq=1;
+ if(type==RTM_GETADDR){req.h.nlmsg_len=NLMSG_LENGTH(sizeof req.body.a);req.body.a.ifa_family=AF_INET;}
+ else{req.h.nlmsg_len=NLMSG_LENGTH(sizeof req.body.r);req.body.r.rtm_family=AF_INET;}
+ if(sendto(fd,&req,req.h.nlmsg_len,0,(struct sockaddr*)&kernel,sizeof kernel)!=(ssize_t)req.h.nlmsg_len)goto done;
+ for(unsigned batch=0;batch<128;batch++){
+  int64_t now=millis();if(now<0||now>=end)goto done;
+  struct pollfd p={.fd=fd,.events=POLLIN};
+  if(poll(&p,1,(int)(end-now))!=1||p.revents!=POLLIN)goto done;
+  union {struct nlmsghdr align;char bytes[16384];} buf;
+  struct sockaddr_nl sender={0};struct iovec iov={buf.bytes,sizeof buf.bytes};
+  struct msghdr msg={.msg_name=&sender,.msg_namelen=sizeof sender,.msg_iov=&iov,.msg_iovlen=1};
+  ssize_t size=recvmsg(fd,&msg,0);
+  if(size<=0||(msg.msg_flags&(MSG_TRUNC|MSG_CTRUNC))||msg.msg_namelen!=sizeof sender||sender.nl_family!=AF_NETLINK||sender.nl_pid)goto done;
+  int left=(int)size;
+  for(struct nlmsghdr *h=(struct nlmsghdr*)buf.bytes;NLMSG_OK(h,left);h=NLMSG_NEXT(h,left)){
+   if(h->nlmsg_seq!=1||(h->nlmsg_flags&NLM_F_DUMP_INTR))goto done;
+   if(h->nlmsg_type==NLMSG_DONE){
+    int err=0;size_t len=NLMSG_PAYLOAD(h,0);
+    if(len&&len<sizeof err)goto done;
+    if(len)memcpy(&err,NLMSG_DATA(h),sizeof err);
+    if(err||left!=(int)NLMSG_ALIGN(h->nlmsg_len))goto done;
+    ok=1;goto done;
+   }
+   if(type==RTM_GETADDR){if(h->nlmsg_type!=RTM_NEWADDR||!address(h,s))goto done;}
+   else if(h->nlmsg_type!=RTM_NEWROUTE||!route(h,s))goto done;
+  }
+  if(left)goto done;
+ }
+ done:close(fd);return ok;
+}
+static unsigned up_index(const char *name){
+ unsigned index=if_nametoindex(name);
+ if(!index)return 0;
+ int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
+ if(fd<0)return 0;
+ struct ifreq req={0};memcpy(req.ifr_name,name,strlen(name)+1);
+ int ok=!ioctl(fd,SIOCGIFFLAGS,&req)&&(req.ifr_flags&IFF_UP)&&!(req.ifr_flags&(IFF_LOOPBACK|IFF_POINTOPOINT));
+ close(fd);return ok?index:0;
+}
+static int collect(const char *name,struct snapshot *s,int64_t end){
+ s->index=up_index(name);
+ return s->index&&dump(RTM_GETADDR,s,end)&&dump(RTM_GETROUTE,s,end)&&
+        s->addresses==1&&s->defaults==1&&up_index(name)==s->index;
+}
+nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest){
+ if(!name||!name[0]||strnlen(name,IFNAMSIZ)>=IFNAMSIZ||(guest!=0&&guest!=1))return NF_UPLINK_IPV4_INVALID;
+ int64_t start=millis();if(start<0)return NF_UPLINK_IPV4_INVALID;
+ struct snapshot a={0},b={0};
+ if(!collect(name,&a,start+1500)||!collect(name,&b,start+1500)||
+    a.index!=b.index||a.prefix!=b.prefix||a.local.s_addr!=b.local.s_addr||a.gateway.s_addr!=b.gateway.s_addr||
+    millis()>=start+1500)return NF_UPLINK_IPV4_INVALID;
+ char local[INET_ADDRSTRLEN],gateway[INET_ADDRSTRLEN];
+ if(!inet_ntop(AF_INET,&b.local,local,sizeof local)||!inet_ntop(AF_INET,&b.gateway,gateway,sizeof gateway))return NF_UPLINK_IPV4_INVALID;
+ return nf_config_check_uplink_ipv4(local,(int)b.prefix,gateway,guest);
+}
