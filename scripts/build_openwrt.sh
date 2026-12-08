@@ -33,6 +33,11 @@ case "$lab" in
 *) exit 1;;
 esac
 cat "$work/verified.sums"
+# Acquire and verify the large target archive before expensive SDK compilation.
+if [ "$lab" = 0 ] && [ "${NF_BUILD_IMAGE:-0}" = 1 ]; then
+    . "$root/scripts/fetch_imagebuilder.sh"
+    fetch_cudy_imagebuilder "$work"
+fi
 fetch "$sdk"
 (cd "$work"; head -n 1 verified.sums | sha256sum -c -; mkdir sdk; tar --zstd -xf "$sdk" -C sdk --strip-components=1)
 cd "$work/sdk"
