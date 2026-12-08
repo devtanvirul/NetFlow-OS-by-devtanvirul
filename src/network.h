@@ -17,6 +17,8 @@ int nf_kernel_resolve(const char *peer,char mac[18],void *ctx);
 /* ctx is unused; fixed subscriber bridge. 1=observed; 0=unverified; -1=error. */
 /* request=0 read-only status, request=1 register unknown MAC only; no PII. */
 nf_net_state nf_portal(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now);
+/* Optional date is the exclusive grace cutoff, zero otherwise. Existing access policy is unchanged. */
+nf_net_state nf_portal_info(sqlite3 *db,nf_resolver resolver,void *ctx,const char *peer,int request,int64_t now,nf_date *grace_until);
 /* Sink must atomically replace ONLY subscriber grants. On failure revoke all or
    allow previous short leases to expire. No network commands in this module. */
 typedef int (*nf_replace)(const nf_grant *grants,size_t count,void *ctx);

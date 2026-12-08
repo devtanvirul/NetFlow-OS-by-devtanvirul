@@ -1,5 +1,6 @@
 """Isolated CGI tests with synthetic trusted neighbor observations."""
 import json
+import datetime
 import pathlib
 import sqlite3
 import subprocess
@@ -58,6 +59,15 @@ class Portal(unittest.TestCase):
         self.call(True);self.db.execute("INSERT INTO customers(id,name,kind,contact) VALUES(1,'demo','free','private')");self.db.execute("UPDATE devices SET customer_id=1,state='approved'");self.db.commit()
         self.assertEqual(self.call(),(200,{'state':'free'}))
         self.db.execute('UPDATE customers SET archived=1');self.db.commit();self.assertEqual(self.call(True),(200,{'state':'blocked'}))
+    def test_grace_cutoff_only_for_approved_monthly_peer(self):
+        today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=6))).date()
+        self.call(True)
+        self.db.execute("INSERT INTO customers(id,name,kind,anchor_day,cycle_end,extra_days) VALUES(1,'demo','monthly',?,?,2)",(today.day,today.isoformat()))
+        self.db.execute("UPDATE devices SET customer_id=1,state='approved'");self.db.commit()
+        self.assertEqual(self.call(),(200,{'state':'active','grace_until':(today+datetime.timedelta(days=2)).isoformat()}))
+        self.assertEqual(self.call(REMOTE_ADDR='192.0.2.3'),(200,{'state':'unknown'}))
+        self.db.execute('UPDATE customers SET blocked=1');self.db.commit()
+        self.assertEqual(self.call(),(200,{'state':'blocked'}))
     def test_admin_route_not_available(self):
         self.assertEqual(self.call(True,PATH_INFO='/customers')[0],404)
     def test_bad_schema(self):

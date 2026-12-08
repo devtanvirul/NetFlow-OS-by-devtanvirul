@@ -29,7 +29,10 @@ int main(void){
  sqlite3 *db=NULL;int rc=sqlite3_open_v2(dbpath,&db,request?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY,NULL);
  if(rc!=SQLITE_OK){if(db)sqlite3_close(db);return reply(503,"Service Unavailable","unavailable");}
  sqlite3_busy_timeout(db,1000);
- nf_net_state state=nf_portal(db,nf_kernel_resolve,NULL,env("REMOTE_ADDR"),request,(int64_t)time(NULL));sqlite3_close(db);
+ nf_date grace={0};nf_net_state state=nf_portal_info(db,nf_kernel_resolve,NULL,env("REMOTE_ADDR"),request,(int64_t)time(NULL),&grace);sqlite3_close(db);
+ if(state==NF_NET_ACTIVE&&nf_date_valid(grace)){
+  printf("Status: 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n{\"state\":\"active\",\"grace_until\":\"%04d-%02d-%02d\"}\n",grace.year,grace.month,grace.day);return 0;
+ }
  static const char *names[]={"unknown","pending","blocked","free","active","expired"};
  return state<NF_NET_UNKNOWN||state>NF_NET_EXPIRED?reply(503,"Service Unavailable","unavailable"):reply(200,"OK",names[state]);
 }
