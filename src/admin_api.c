@@ -346,6 +346,33 @@ int main(void){
   }
   out=json_object_new_object();json_object_object_add(out,"collection_seconds",json_object_new_int(v.collection));json_object_object_add(out,"checkpoint_seconds",json_object_new_int(v.checkpoint));json_object_object_add(out,"nominal_unsaved_seconds",json_object_new_int(v.checkpoint+v.collection+5));json_object_object_add(out,"can_write",json_object_new_boolean(admin));status=200;goto done;
  }
+ /* Admin-only preview; never reachable through subscriber CGI. */
+ if(!strncmp(path,"/billing/grace/",15)){
+  if(write){status=405;goto done;}
+  if(!admin){status=403;goto done;}
+  int64_t cid=0;const char *p=path+15;
+  CHECK(*p>='1'&&*p<='9');
+  for(;*p;p++){CHECK(*p>='0'&&*p<='9'&&cid<=(INT64_MAX-(*p-'0'))/10);cid=cid*10+(*p-'0');}
+  time_t local=now+21600;struct tm *day=gmtime(&local);DB(day);
+  nf_date today={day->tm_year+1900,day->tm_mon+1,day->tm_mday};nf_grace_quote q;
+  rc=nf_ledger_grace_quote(d,cid,today,&q);
+  if(rc!=NF_LEDGER_OK){status=rc==NF_LEDGER_DB_ERROR?500:409;goto done;}
+  out=json_object_new_object();DB(out);
+  char cutoff[11],cycle[11],renewed[11];
+  DB(snprintf(cutoff,sizeof cutoff,"%04d-%02d-%02d",q.grace_until.year,q.grace_until.month,q.grace_until.day)==10);
+  DB(snprintf(cycle,sizeof cycle,"%04d-%02d-%02d",q.cycle_end.year,q.cycle_end.month,q.cycle_end.day)==10);
+  DB(snprintf(renewed,sizeof renewed,"%04d-%02d-%02d",q.renewed_end.year,q.renewed_end.month,q.renewed_end.day)==10);
+  json_object_object_add(out,"customer_id",json_object_new_int64(cid));
+  json_object_object_add(out,"monthly_minor",json_object_new_int64(q.monthly_minor));
+  json_object_object_add(out,"posted_balance_minor",json_object_new_int64(q.posted_balance_minor));
+  json_object_object_add(out,"deferred_minor",json_object_new_int64(q.deferred_minor));
+  json_object_object_add(out,"payable_minor",json_object_new_int64(q.payable_minor));
+  json_object_object_add(out,"unpaid_deferred_periods",json_object_new_int(q.unpaid_deferred_periods));
+  json_object_object_add(out,"cycle_end",json_object_new_string(cycle));
+  json_object_object_add(out,"grace_until",json_object_new_string(cutoff));
+  json_object_object_add(out,"renewed_end",json_object_new_string(renewed));
+  status=200;goto done;
+ }
  /* Explicit deferred billing; management admin only. GET reads a single
     customer snapshot, POST uses the existing writer transaction and audit. */
  if(!strncmp(path,"/billing/deferred/",18)||!strcmp(path,"/billing/defer")){
