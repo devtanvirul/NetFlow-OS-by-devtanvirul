@@ -1,3 +1,13 @@
+## Real DHCP uplink observation review pending — 2026-12-08
+
+- Review branch setup-dhcp-observation exact source 73984bf2a321ff44f5da7b72fc2c1e6e1ba089ce, [run 48067723199](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48067723199) in progress at inspection. Two new lab/workflow files only. No production runtime, UI, SQLite, dependency or activation change.
+- New isolated lab uses separate empty Linux network namespaces connected solely by a disposable veth pair, dnsmasq and udhcpc with a lab-only validated bound hook. Five actual DHCP lease scenarios requested (clear, personal overlap, subscriber overlap, enabled guest overlap, disabled guest clear), pre-lease rejection, kernel-observed route/address evaluation through existing C preflight, namespace cleanup. No external packets or production router use. Lab hook is not OpenWrt netifd or a production collector; PPPoE/WISP, IPv6, policy routing, atomic observation, management reachability and guarded apply/rollback remain unqualified.
+- Prior isolated kernel observation eleven cases passed job 147478904048 and merged 29178dbd5d118a37ad8554a07eaece287fc130d7. PR #2 host/network run 48067194699 now terminal SUCCESS at workflow level; no additional specific gate claimed without logs.
+- Next inspect exact DHCP CI logs, fix affected failures and merge only qualified lab. Then implement trusted target observation and topology-aware guarded apply/rollback. Actual Cudy clean defaults require isolated spare-device evidence. Mandatory integrated same-process TCG warm reboot remains open, original 240s deadline unchanged; QEMU 8.2.2 and 8.2.10 both timed out in control job 147438187018.
+- Last measured inert 0.33 Cudy image 11643156 bytes (11.10 MiB), source 2a858605037c0f6e2b41b360fa482d9ebf5612ec, predates new planners. Production router, private repository, internet and ZeroTier untouched; flash_authorized=false.
+
+---
+
 ## Verified isolated kernel uplink observation lab merged — 2026-12-08
 
 - Exact corrected source bc9b8c6ee6411ed36723d4cf72655a9b7909ae91, [job 147478904048](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48066824196/job/147478904048) terminal SUCCESS. Actual logs confirm all eleven kernel IPv4 observation cases passed: missing address/route, clear subnet, multiple addresses, personal/subscriber/enabled guest overlap, disabled guest clear, missing default, gatewayless default, multiple defaults, and wrong-interface default. Strict C compile and Python syntax passed. Disposable namespace dummy interfaces, no packets sent. Previous nonexistent main-table reset failure resolved.
