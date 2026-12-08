@@ -1,7 +1,7 @@
 name: NetFlow guarded monthly deferral
 on:
   push:
-    branches: [billing-defer-guard]
+    branches: [billing-defer-guard, billing-period-allocation]
     paths:
       - 'src/ledger.*'
       - 'src/billing.*'

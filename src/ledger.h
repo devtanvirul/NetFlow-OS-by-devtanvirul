@@ -24,4 +24,10 @@ nf_ledger_status nf_ledger_apply(sqlite3 *db, const nf_ledger_request *r, nf_led
  * A replay returns historical result, not current authorization. */
 nf_ledger_status nf_ledger_defer(sqlite3 *db,int64_t customer_id,nf_date expected,
                                 nf_date today,int64_t now,const char *key,nf_ledger_result *out);
+/* Read-only projection: FIFO allocation across all effective charges;
+ * counts only explicit defer-v1 events, never inferred legacy months.
+ * Returns DB_ERROR on oversized/inconsistent history; out unchanged on failure.
+ * Trusted caller must separately authorize access and validate customer existence. */
+typedef struct { int64_t balance_minor, unpaid_minor; int unpaid_periods, partial_periods; } nf_deferred_summary;
+nf_ledger_status nf_ledger_deferred_summary(sqlite3 *db,int64_t customer_id,nf_deferred_summary *out);
 #endif

@@ -47,7 +47,43 @@ int main(void){
  sql(db,"ROLLBACK");
  assert(scalar(db,"SELECT count(*) FROM ledger_events")==3);
  assert(nf_ledger_defer(db,1,mar,mar,5,"outer",&x)==NF_LEDGER_OK&&!x.replayed&&x.balance_minor==80000);
+ nf_deferred_summary d;
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==3&&d.partial_periods==1&&d.unpaid_minor==80000&&d.balance_minor==80000);
+ nf_ledger_request pay={.customer_id=1,.amount_minor=35000,.today=mar,.recorded_at=6,.key="settle",.method="cash",.reference=""};
+ assert(nf_ledger_apply(db,&pay,&x)==NF_LEDGER_OK&&x.balance_minor==45000);
+ int64_t paid=x.id;
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==2&&d.partial_periods==1&&d.unpaid_minor==45000);
+ nf_ledger_request undo={.customer_id=1,.undo_id=paid,.today=mar,.recorded_at=7,.key="reversepay",.method="",.reference=""};
+ assert(nf_ledger_apply(db,&undo,&x)==NF_LEDGER_OK&&x.balance_minor==80000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==3&&d.unpaid_minor==80000);
+ pay.amount_minor=90000;pay.key="credit";
+ assert(nf_ledger_apply(db,&pay,&x)==NF_LEDGER_OK&&x.balance_minor==-10000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==0&&d.unpaid_minor==0&&d.balance_minor==-10000);
+ nf_date apr=D(2027,4,30);
+ assert(nf_ledger_defer(db,1,apr,apr,8,"credit-defer",&x)==NF_LEDGER_OK&&x.balance_minor==20000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==1&&d.partial_periods==1&&d.unpaid_minor==20000);
+ undo.undo_id=x.id;undo.key="reverse-defer";undo.today=apr;
+ assert(nf_ledger_apply(db,&undo,&x)==NF_LEDGER_OK&&x.balance_minor==-10000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==0&&d.balance_minor==-10000);
+ /* Ordinary charges consume FIFO receipts but never count as deferred months. */
+ nf_ledger_request renew={.customer_id=1,.months=1,.today=apr,.recorded_at=9,.key="ordinary",.method="",.reference=""};
+ assert(nf_ledger_apply(db,&renew,&x)==NF_LEDGER_OK&&x.balance_minor==20000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==0&&d.balance_minor==20000);
+ nf_date may=D(2027,5,31);
+ assert(nf_ledger_defer(db,1,may,may,10,"after-ordinary",&x)==NF_LEDGER_OK&&x.balance_minor==50000);
+ pay.amount_minor=25000;pay.key="fifo";pay.today=may;
+ assert(nf_ledger_apply(db,&pay,&x)==NF_LEDGER_OK&&x.balance_minor==25000);
+ assert(nf_ledger_deferred_summary(db,1,&d)==NF_LEDGER_OK&&d.unpaid_periods==1&&d.partial_periods==1&&d.unpaid_minor==25000);
+ /* Bound history without silently accepting an incomplete scan. */
+ sql(db,"INSERT INTO customers(id,name,kind,fee_minor,anchor_day,cycle_end) VALUES(4,'large','monthly',30000,31,'2027-01-31');"
+ "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<4097) "
+ "INSERT INTO ledger_events(customer_id,request_key,payload,kind,recorded_at,charge_minor,receipt_minor,method,balance_before,balance_after,end_before,end_after) "
+ "SELECT 4,'hist-'||n,'legacy','payment',n,0,1,'cash',1-n,-n,'2027-01-31','2027-01-31' FROM seq;");
+ assert(nf_ledger_deferred_summary(db,4,&d)==NF_LEDGER_DB_ERROR&&d.unpaid_minor==25000);
+ assert(nf_ledger_defer(db,4,jan,D(2027,1,30),11,"bounded",&x)==NF_LEDGER_DB_ERROR);
+ assert(scalar(db,"SELECT count(*) FROM ledger_events WHERE customer_id=4")==4097);
  assert(scalar(db,"PRAGMA user_version")==5);
+ puts("PASS: FIFO deferred-period allocation, partial/full settlement, credit, ordinary debt, reversal and bounded history");
  assert(sqlite3_close(db)==SQLITE_OK);
  puts("PASS: atomic expected cycle, stable replay, distinct-key rejection, month anchor, blocked/archive and rollback");
  return 0;

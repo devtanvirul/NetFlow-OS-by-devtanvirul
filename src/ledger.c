@@ -4,6 +4,8 @@
 #include <inttypes.h>
 #define MONEY_MAX INT64_C(1000000000000)
 #define BALANCE_MAX INT64_C(100000000000000)
+#define HISTORY_MAX 4096
+#define HISTORY_QUERY_LIMIT "4097"
 static int token(const char *s, size_t min, size_t max) {
  if (!s) return 0;
  size_t n=strlen(s); if(n<min || n>max) return 0;
@@ -75,8 +77,12 @@ static nf_ledger_status apply(sqlite3 *db,const nf_ledger_request *r,const nf_da
   /* A previously deferred cycle cannot be deferred again before its end.
      This conservative guard includes reversed historical deferrals. */
   if(cmp(r->today,end)<0){
-   PREP("SELECT 1 FROM ledger_events WHERE customer_id=?1 AND kind='renew' AND end_after=?2 AND substr(payload,1,9)='defer-v1|' LIMIT 1");I(1,r->customer_id);T(2,expected_text);
-   rc=sqlite3_step(s);if(rc==SQLITE_ROW)FAIL(NF_LEDGER_CONFLICT);if(rc!=SQLITE_DONE)goto done;
+   /* Existing customer/id index bounds work under the writer reservation.
+      Refuse rather than silently ignore older history. */
+   PREP("SELECT count(*),coalesce(max(kind='renew' AND end_after=?2 AND substr(payload,1,9)='defer-v1|'),0) FROM (SELECT kind,end_after,payload FROM ledger_events INDEXED BY ledger_customer WHERE customer_id=?1 ORDER BY id DESC LIMIT " HISTORY_QUERY_LIMIT ")");I(1,r->customer_id);T(2,expected_text);
+   if(sqlite3_step(s)!=SQLITE_ROW)goto done;
+   if(sqlite3_column_int(s,1))FAIL(NF_LEDGER_CONFLICT);
+   if(sqlite3_column_int(s,0)>HISTORY_MAX)goto done;
   }
  }
  PREP("SELECT id,balance_after FROM ledger_events WHERE customer_id=?1 ORDER BY id DESC LIMIT 1");I(1,r->customer_id);
@@ -121,4 +127,55 @@ nf_ledger_status nf_ledger_apply(sqlite3 *db,const nf_ledger_request *r,nf_ledge
 nf_ledger_status nf_ledger_defer(sqlite3 *db,int64_t customer_id,nf_date expected,nf_date today,int64_t now,const char *key,nf_ledger_result *out){
  nf_ledger_request r={.customer_id=customer_id,.months=1,.today=today,.recorded_at=now,.key=key,.method="",.reference=""};
  return apply(db,&r,&expected,out);
+}
+
+/* FIFO across all effective ledger charges (ordinary and deferred).
+ * Read a single SQLite statement snapshot; latest unpaid charges form a suffix
+ * of the effective charge sequence, including when receipts create credit.
+ * Undo is restricted by apply() to the preceding event of this customer. */
+nf_ledger_status nf_ledger_deferred_summary(sqlite3 *db,int64_t customer_id,nf_deferred_summary *out){
+ if(!db||customer_id<=0||!out)return NF_LEDGER_INVALID;
+ sqlite3_stmt *s=NULL;
+ nf_deferred_summary result={0};
+ nf_ledger_status status=NF_LEDGER_DB_ERROR;
+ int rc,rows=0;
+ int64_t remaining=0,previous=0,undo=0,undo_charge=0,undo_receipt=0;
+ const char *query="SELECT id,kind,charge_minor,receipt_minor,balance_before,balance_after,reversal_of,payload "
+ "FROM ledger_events INDEXED BY ledger_customer WHERE customer_id=?1 ORDER BY id DESC LIMIT " HISTORY_QUERY_LIMIT;
+ if(sqlite3_prepare_v2(db,query,-1,&s,NULL)!=SQLITE_OK)goto done;
+ if(sqlite3_bind_int64(s,1,customer_id)!=SQLITE_OK)goto done;
+ while((rc=sqlite3_step(s))==SQLITE_ROW){
+  if(++rows>HISTORY_MAX)goto done;
+  int64_t id=sqlite3_column_int64(s,0),charge=sqlite3_column_int64(s,2),receipt=sqlite3_column_int64(s,3);
+  int64_t before=sqlite3_column_int64(s,4),after=sqlite3_column_int64(s,5),rev=sqlite3_column_int64(s,6);
+  const char *kind=(const char*)sqlite3_column_text(s,1),*payload=(const char*)sqlite3_column_text(s,7);
+  if(!kind||!payload||id<=0||before < -BALANCE_MAX||before>BALANCE_MAX||after < -BALANCE_MAX||after>BALANCE_MAX||
+     charge < -MONEY_MAX*120||charge>MONEY_MAX*120||receipt < -MONEY_MAX||receipt>MONEY_MAX||
+     before+charge-receipt!=after)goto done;
+  if(rows==1){result.balance_minor=after;remaining=after>0?after:0;}
+  else if(previous!=after)goto done;
+  previous=before;
+  if(undo){
+   if(id!=undo||rev||!strcmp(kind,"undo")||charge!=-undo_charge||receipt!=-undo_receipt)goto done;
+   undo=0;continue;
+  }
+  if(!strcmp(kind,"undo")){
+   if(rev<=0||rev>=id||charge>0||receipt>0)goto done;
+   undo=rev;undo_charge=charge;undo_receipt=receipt;continue;
+  }
+  if(rev||charge<0||receipt<0||(strcmp(kind,"renew")&&strcmp(kind,"payment")))goto done;
+  int64_t unpaid=charge<remaining?charge:remaining;
+  remaining-=unpaid;
+  if(!strncmp(payload,"defer-v1|",9)){
+   if(strcmp(kind,"renew")||receipt||charge<=0)goto done;
+   if(unpaid){
+    result.unpaid_periods++;
+    result.unpaid_minor+=unpaid;
+    if(unpaid<charge)result.partial_periods++;
+   }
+  }
+ }
+ if(rc!=SQLITE_DONE||undo||remaining||previous)goto done;
+ status=NF_LEDGER_OK;*out=result;
+ done:sqlite3_finalize(s);return status;
 }
