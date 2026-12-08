@@ -1,0 +1,20 @@
+name: NetFlow CI availability check
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify isolated hosted runner
+        run: |
+          uname -sm
+          git --version
+          python3 --version
+          printf '%s\n' 'CI runner available; no router access or deployment.'
