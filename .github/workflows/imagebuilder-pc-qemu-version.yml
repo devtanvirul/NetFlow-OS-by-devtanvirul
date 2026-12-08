@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install -y --no-install-recommends gcc g++ pkg-config libglib2.0-dev libpixman-1-dev meson ninja-build python3-venv python3-packaging gnupg libslirp-dev
+          sudo apt-get install -y --no-install-recommends gcc g++ pkg-config libglib2.0-dev libpixman-1-dev meson ninja-build python3-venv python3-packaging gnupg libslirp-dev libfdt-dev
           work="$RUNNER_TEMP/nf-qemu-version"
           mkdir -p "$work/gnupg"
           chmod 700 "$work/gnupg"
@@ -50,6 +50,7 @@ jobs:
           gpg --batch --homedir "$work/gnupg" --import release-key.asc
           gpg --batch --homedir "$work/gnupg" --status-fd 1 --verify "$name.sig" "$name" > signature.status
           grep -F "[GNUPG:] VALIDSIG $fingerprint " signature.status
+          echo "2610efc216d52903f73ee7601cdf50a0006b9cea200785174c5f3037c25d3577  $name" | sha256sum -c -
           sha256sum "$name"
           tar -xf "$name"
           mkdir build
