@@ -9,8 +9,8 @@
  * evidence (not configuration intent or command exit). No production caller.
  * Guard proof includes continuous containment and disabled hardware offload.
  * Network proof includes native netifd DHCP provenance, wireless inventory,
- * DSA/VLAN and IPv6 policy. DHCP proof includes sockets owned by the supplied
- * PID, protocol responses and odhcpd state. Firewall proof includes exact
+ * DSA/VLAN and IPv6 policy. DHCP proof includes exclusive socket ownership,
+ * interface policy, protocol responses and odhcpd state beyond native checks. Firewall proof includes exact
  * fw4 chains and local input policy beyond the required native prefix
  * checks. Firewall and final health both require the narrow empty-heartbeat
  * post-reload profile; populated runtime heartbeat remains unqualified.
