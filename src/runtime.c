@@ -17,6 +17,7 @@
 #include "nds_config_review.h"
 #include "service_inventory_review.h"
 #include "dhcp_identity.h"
+#include "nds_peer.h"
 #endif
 #endif
 #include <json-c/json.h>
@@ -277,6 +278,12 @@ static int nds_bound(const nf_binding *b,size_t n,void *ctx){
 #ifdef NF_RUNTIME_WIRED_UPLINK
  if(!runtime_nds_same(c,c->tick_start+5000))return failure("nds instance changed");
 #endif
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ if(c->managed){
+  if(!nf_nds_peer_request(c->nds_pid,NF_NDS_PEER_JSON,NULL,c->json,CAP+1,c->tick_start+5000)||
+     !runtime_nds_same(c,c->tick_start+5000))return failure("nds authenticated snapshot");
+ }else
+#endif
  if(!execute(NDS_JSON,NULL,c->json,CAP+1))return failure("nds snapshot command");
  nf_nds_observed clients[NF_NDS_MAX_CLIENTS];nf_nds_action actions[NF_NDS_MAX_CLIENTS];size_t nc=0,na=0;
  if(!nf_nds_parse(c->json,strlen(c->json),NF_GATEWAY,clients,NF_NDS_MAX_CLIENTS,&nc))return failure("nds snapshot validation");
@@ -287,6 +294,15 @@ static int nds_bound(const nf_binding *b,size_t n,void *ctx){
   if(!runtime_nds_same(c,c->tick_start+5000))return failure("nds instance changed");
 #endif
   if(actions[i].authenticate){char actual[18];size_t j=0;while(j<n&&strcmp(b[j].grant.mac,actions[i].mac))j++;if(j==n||resolve(b[j].ip,actual,c)!=1||strcmp(actual,actions[i].mac))return 0;}
+#ifdef NF_RUNTIME_WIRED_UPLINK
+  if(c->managed){
+   char reply[16];
+   if(!nf_nds_peer_request(c->nds_pid,actions[i].authenticate?NF_NDS_PEER_AUTH:NF_NDS_PEER_DEAUTH,
+       actions[i].mac,reply,sizeof reply,c->tick_start+5000)||
+      !runtime_nds_same(c,c->tick_start+5000))return failure("nds authenticated mutation");
+   continue;
+  }
+#endif
   char out[256],expected[96];op verb=actions[i].authenticate?NDS_AUTH:NDS_DEAUTH;
   if(!execute_arg(verb,NULL,out,sizeof out,actions[i].mac))return failure("nds mutation command");
   snprintf(expected,sizeof expected,"Client %.17s %s.\n",actions[i].mac,actions[i].authenticate?"authenticated":"deauthenticated");

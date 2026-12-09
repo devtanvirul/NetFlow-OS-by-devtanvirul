@@ -1,0 +1,26 @@
+name: NetFlow runtime NDS authenticated peer
+on:
+  push:
+    branches: [setup-runtime-nds-peer-review]
+permissions:
+  contents: read
+jobs:
+  nds-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libsqlite3-dev
+      - name: Test actual private Unix socket peer and upstream lock contract
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NDS_PEER_FIXTURE -Isrc tests/test_nds_peer.c src/nds_peer.c -o "$RUNNER_TEMP/nds-peer"
+          sudo python3 tests/native-openwrt/nds_peer.py "$RUNNER_TEMP/nds-peer"
+      - name: Compile affected staged binaries without fixture macros
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds
