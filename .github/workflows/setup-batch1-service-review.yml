@@ -1,0 +1,34 @@
+name: NetFlow batch 1 web service security
+on:
+  push:
+    branches: [setup-batch1-service-review]
+    paths:
+      - 'qa-review/**'
+      - 'tests/test_web_service_review.c'
+      - 'tests/test_unified_health_review.c'
+      - 'tests/native-openwrt/web_service_security.py'
+      - '.github/workflows/setup-batch1-service-review.yml'
+permissions:
+  contents: read
+jobs:
+  service-batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev
+      - name: Compile entire review health stack and verify affected security paths
+        run: |
+          set -euo pipefail
+          flags=(-std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review -DNF_NATIVE_READBACK_REVIEW)
+          sources=(qa-review/native_readback_review.c qa-review/netifd_wan_review.c qa-review/nft_guard_review.c qa-review/fw4_policy_review.c qa-review/service_inventory_review.c qa-review/web_service_review.c qa-review/web_listener_observe.c qa-review/dhcp_identity.c qa-review/nds_absence_review.c src/uplink_observation.c src/netconfig.c)
+          cc "${flags[@]}" -shared -fPIC -Wl,--no-undefined "${sources[@]}" qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c qa-review/nds_config_review.c qa-review/dhcp_dns_observe.c -ljson-c -o "$RUNNER_TEMP/full-health.so"
+          cc "${flags[@]}" -DNF_NATIVE_READBACK_FIXTURE tests/test_web_service_review.c "${sources[@]}" -ljson-c -o "$RUNNER_TEMP/web-service"
+          "$RUNNER_TEMP/web-service"
+          cc "${flags[@]}" -DNF_WEB_GENERATION_FIXTURE -DNF_NDS_ABSENCE_FIXTURE -shared -fPIC qa-review/web_listener_observe.c qa-review/dhcp_identity.c qa-review/nds_absence_review.c -o "$RUNNER_TEMP/web-sockets.so"
+          sudo unshare --pid --fork --mount-proc --net -- python3 tests/native-openwrt/web_service_security.py "$RUNNER_TEMP/web-sockets.so"
+          cc "${flags[@]}" tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

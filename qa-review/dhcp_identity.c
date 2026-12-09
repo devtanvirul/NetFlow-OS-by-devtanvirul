@@ -88,3 +88,10 @@ int nf_opennds_generation(pid_t pid,int64_t end,uint64_t *out){
 int nf_dnsmasq_identity(pid_t pid,int64_t end){
  uint64_t g;return nf_dnsmasq_generation(pid,end,&g);
 }
+int nf_uhttpd_generation(pid_t pid,int64_t end,uint64_t *out){
+#ifdef NF_WEB_GENERATION_FIXTURE
+ return generation(pid,"/usr/bin/python3.12",end,out);
+#else
+ return generation(pid,"/usr/sbin/uhttpd",end,out);
+#endif
+}

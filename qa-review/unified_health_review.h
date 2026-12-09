@@ -14,8 +14,9 @@
  * fw4 chains and local input policy beyond the required native prefix
  * checks. Firewall and final health both require the narrow empty-heartbeat
  * post-reload profile; populated runtime heartbeat remains unqualified.
- * Web proof includes service ownership
- * and authenticated management path; stopped proof includes process absence. */
+ * Web proof includes exclusive ownership, actual TLS/CGI/authenticated
+ * management and isolation beyond native listener/identity/argv evidence;
+ * stopped proof includes independent visibility, absence and no respawn. */
 typedef enum {
  NF_PROOF_CONTAINMENT=1,NF_PROOF_NETWORK,NF_PROOF_FIREWALL,NF_PROOF_DHCP,
  NF_PROOF_WEB_STOP,NF_PROOF_WEB_START,NF_PROOF_NDS_ABSENT,NF_PROOF_NDS_RUNNING,

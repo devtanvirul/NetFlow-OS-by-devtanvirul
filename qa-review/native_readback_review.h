@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "nft_guard_review.h"
 #include "service_inventory_review.h"
+#include "web_service_review.h"
 /* Review-only fixed readback adapters. Successful command capture is
  * necessary but not sufficient. Caller supplies trusted namespace and
  * absolute monotonic deadline. No mutation, guard-open, or raw output API.
@@ -18,4 +19,7 @@ int nf_native_fw4_postreload_observe(int64_t end_ms);
 /* Compare two netifd status captures with validated kernel WAN topology.
  * Still requires independently qualified live DHCP client/lease freshness. */
 int nf_native_wired_status(int guest,int64_t end_ms);
+nf_service_inventory_state nf_native_web_inventory(nf_web_pids *out,int64_t end_ms);
+/* Inventory, identity, listener ownership and absence; not TLS or CGI proof. */
+int nf_native_web_status(int ready,int64_t end_ms);
 #endif

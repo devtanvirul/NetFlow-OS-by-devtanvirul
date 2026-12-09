@@ -8,4 +8,5 @@
  * Not continuous absence, not hidden/modified/copied binary detection.
  * Caller must independently establish process visibility and no respawn. */
 int nf_opennds_absence_observe(int64_t end_ms);
+int nf_uhttpd_absence_observe(int64_t end_ms);
 #endif

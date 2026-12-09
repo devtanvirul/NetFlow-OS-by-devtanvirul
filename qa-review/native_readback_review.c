@@ -7,6 +7,9 @@
 #include "fw4_policy_review.h"
 #include "netifd_wan_review.h"
 #include "uplink_observation.h"
+#include "web_listener_observe.h"
+#include "dhcp_identity.h"
+#include "nds_absence_review.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -21,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 #define NF_CAPTURE_MAX 262144u
-typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN } read_op;
+typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB } read_op;
 static int64_t ms(void){
  struct timespec t;
  if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
@@ -45,7 +48,9 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  char *const nds[]={"/bin/ubus","call","service","list","{\"name\":\"opennds\"}",NULL};
  char *const ctl[]={"/usr/libexec/netflow-candidate/reconcile-nds","--nds-ready",NULL};
  char *const wan[]={"/bin/ubus","call","network.interface.wan","status",NULL};
- char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:ctl;
+ char *const web[]={"/bin/ubus","call","service","list","{\"name\":\"netflow-web\"}",NULL};
+ char *const stock[]={"/bin/ubus","call","service","list","{\"name\":\"uhttpd\"}",NULL};
+ char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:ctl;
  char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  pid_t parent=getpid(),pid=fork();
  if(!pid){
@@ -134,4 +139,35 @@ int nf_native_wired_status(int guest,int64_t end_ms){
         !strcmp(a.local,b.local)&&!strcmp(a.gateway,b.gateway)&&!strcmp(a.server,b.server)&&
         a.prefix==b.prefix&&a.lease==b.lease&&before(end_ms);
  free(buf);return ok;
+}
+static int stock_absent(const char *buf,size_t n){
+ size_t a=0,b=n;
+ while(a<b&&(buf[a]==' '||buf[a]=='\n'||buf[a]=='\r'||buf[a]=='\t'))a++;
+ while(b>a&&(buf[b-1]==' '||buf[b-1]=='\n'||buf[b-1]=='\r'||buf[b-1]=='\t'))b--;
+ if(b-a<2||buf[a++]!='{'||buf[--b]!='}')return 0;
+ while(a<b&&(buf[a]==' '||buf[a]=='\n'||buf[a]=='\r'||buf[a]=='\t'))a++;
+ return a==b;
+}
+nf_service_inventory_state nf_native_web_inventory(nf_web_pids *out,int64_t end){
+ if(!out)return NF_SERVICE_UNKNOWN;
+ *out=(nf_web_pids){0};
+ char *buf=malloc(65537);if(!buf)return NF_SERVICE_UNKNOWN;
+ size_t len;nf_service_inventory_state state=NF_SERVICE_UNKNOWN;
+ if(capture(READ_STOCK_WEB,buf,65537,&len,end)&&stock_absent(buf,len)&&
+    capture(READ_WEB,buf,65537,&len,end))state=nf_web_service_parse(buf,len,out);
+ if(!before(end)){*out=(nf_web_pids){0};state=NF_SERVICE_UNKNOWN;}
+ free(buf);return state;
+}
+int nf_native_web_status(int ready,int64_t end){
+ if(ready!=0&&ready!=1)return 0;
+ nf_web_pids a,b;uint64_t ag=0,pg=0,ag2=0,pg2=0;
+ nf_service_inventory_state state=nf_native_web_inventory(&a,end);
+ if(!ready)return state==NF_SERVICE_UNREGISTERED&&nf_uhttpd_absence_observe(end)==1&&
+     nf_web_listener_observe(0,end)==1&&nf_native_web_inventory(&b,end)==NF_SERVICE_UNREGISTERED&&
+     nf_uhttpd_absence_observe(end)==1&&before(end);
+ return state==NF_SERVICE_RUNNING&&nf_uhttpd_generation(a.admin,end,&ag)==1&&ag&&
+    nf_uhttpd_generation(a.portal,end,&pg)==1&&pg&&nf_web_listener_owned(a.admin,a.portal,end)==1&&
+    nf_native_web_inventory(&b,end)==NF_SERVICE_RUNNING&&a.admin==b.admin&&a.portal==b.portal&&
+    nf_uhttpd_generation(b.admin,end,&ag2)==1&&ag==ag2&&
+    nf_uhttpd_generation(b.portal,end,&pg2)==1&&pg==pg2&&before(end);
 }

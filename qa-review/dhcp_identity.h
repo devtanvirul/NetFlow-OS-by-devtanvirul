@@ -14,4 +14,5 @@ int nf_dnsmasq_identity(pid_t pid,int64_t end_ms);
  * between calls, configuration, package signature or service absence. */
 int nf_dnsmasq_generation(pid_t pid,int64_t end,uint64_t *out);
 int nf_opennds_generation(pid_t pid,int64_t end,uint64_t *out);
+int nf_uhttpd_generation(pid_t pid,int64_t end,uint64_t *out);
 #endif

@@ -73,8 +73,9 @@ static int nds(nf_unified_health *c,int starting,int64_t end){
  return nf_nds_lifecycle_verify(&ctx,starting?NF_RELOAD_START_OPENNDS:NF_RELOAD_STOP_OPENNDS,end);
 }
 static int web(nf_unified_health *c,int ready,int64_t end){
- return nf_web_listener_observe(ready,end)==1&&
-  proof(c,ready?NF_PROOF_WEB_START:NF_PROOF_WEB_STOP,0,end,NULL);
+ return nf_native_web_status(ready,end)==1&&
+  proof(c,ready?NF_PROOF_WEB_START:NF_PROOF_WEB_STOP,0,end,NULL)&&
+  nf_native_web_status(ready,end)==1;
 }
 int nf_unified_health_verify(void *opaque,nf_reload_step step,int64_t end){
  nf_unified_health *c=opaque;

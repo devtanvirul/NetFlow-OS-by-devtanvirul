@@ -28,7 +28,7 @@ int nf_opennds_generation(pid_t p,int64_t end,uint64_t *g){*g=(uint64_t)p;return
 int nf_dhcp_dns_owned_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
 int nf_native_wired_status(int g,int64_t end){(void)g;return allow(6,end);}
 int nf_observe_bridge_membership(int g,const nf_bridge_member *m,unsigned n,int64_t end){(void)g;(void)m;(void)n;return allow(7,end);}
-int nf_web_listener_observe(int ready,int64_t end){(void)ready;return allow(8,end);}
+int nf_native_web_status(int ready,int64_t end){(void)ready;return allow(8,end);}
 static int proof(void *ctx,nf_health_proof what,pid_t p,int64_t end,uint64_t *g){
  (void)ctx;assert(ms()<end);
  seen|=1u<<(unsigned)what;
@@ -58,6 +58,7 @@ int main(void){
  failed_native=12;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));failed_native=0;
  denied=NF_PROOF_NDS_ABSENT;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));
  denied=NF_PROOF_WEB_STOP;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_WEB,ms()+1000));
+ denied=0;failed_native=8;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_WEB,ms()+1000));failed_native=0;
  denied=0;c.uplink=NF_WIRED_PPPOE;assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_GUARD,ms()+1000));
  c.uplink=NF_WISP_DHCP;assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_GUARD,ms()+1000));
  c.uplink=NF_WIRED_DHCP;assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_GUARD,0));
