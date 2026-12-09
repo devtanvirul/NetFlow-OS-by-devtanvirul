@@ -16,4 +16,6 @@ int nf_dhcp_dns_bindings_observe(int guest,int64_t end_ms);
  * Does NOT prove executable identity, exclusive ownership, DHCP packets,
  * socket device binding or atomicity. Caller verifies daemon identity. */
 int nf_dhcp_dns_owned_observe(pid_t pid,int guest,int64_t end_ms);
+/* Stronger sampled visible task FD ownership; not continuous exclusivity. */
+int nf_dhcp_dns_exclusive_observe(pid_t pid,int guest,int64_t end_ms);
 #endif

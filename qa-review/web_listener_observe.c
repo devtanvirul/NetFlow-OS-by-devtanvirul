@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "socket_holder_review.h"
 struct web_sockets {unsigned mask;unsigned long long inode[2];};
 static int before(int64_t end){
  struct timespec t;
@@ -92,10 +93,10 @@ static int holds(int proc,unsigned long long want,unsigned long long other,int64
  done:closedir(d);return ok&&before(end);
 }
 #endif
-int nf_web_listener_owned(pid_t admin,pid_t portal,int64_t end){
+static int owned(pid_t admin,pid_t portal,int64_t end,int exclusive){
  if(admin<=1||portal<=1||admin==portal||!before(end))return 0;
 #ifndef SYS_pidfd_open
- return 0;
+ (void)exclusive;return 0;
 #else
  pid_t p[2]={admin,portal};int pidfd[2]={-1,-1},proc[2]={-1,-1},ok=0;
  for(unsigned j=0;j<2;j++){
@@ -107,10 +108,22 @@ int nf_web_listener_owned(pid_t admin,pid_t portal,int64_t end){
  struct web_sockets a,b;
  if(!collect(&a,end)||a.mask!=3||a.inode[0]==a.inode[1])goto done;
  for(unsigned j=0;j<2;j++)if(!holds(proc[j],a.inode[j],a.inode[1-j],end)||!alive(pidfd[j]))goto done;
+ nf_socket_holder wanted[2]={{a.inode[0],admin},{a.inode[1],portal}};
+ if(exclusive&&!nf_socket_holders_observe(wanted,2,end))goto done;
  if(!collect(&b,end)||!equal(&a,&b))goto done;
  for(unsigned j=0;j<2;j++)if(!holds(proc[j],b.inode[j],b.inode[1-j],end)||!alive(pidfd[j]))goto done;
+ if(exclusive&&!nf_socket_holders_observe(wanted,2,end))goto done;
+ struct web_sockets final;
+ if(!collect(&final,end)||!equal(&b,&final))goto done;
+ for(unsigned j=0;j<2;j++)if(!holds(proc[j],final.inode[j],final.inode[1-j],end)||!alive(pidfd[j]))goto done;
  ok=before(end);
  done:for(unsigned j=0;j<2;j++){if(proc[j]>=0)close(proc[j]);if(pidfd[j]>=0)close(pidfd[j]);}
  return ok;
 #endif
+}
+int nf_web_listener_owned(pid_t admin,pid_t portal,int64_t end){
+ return owned(admin,portal,end,0);
+}
+int nf_web_listener_exclusive(pid_t admin,pid_t portal,int64_t end){
+ return owned(admin,portal,end,1);
 }

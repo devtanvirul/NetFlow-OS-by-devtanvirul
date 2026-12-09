@@ -169,7 +169,7 @@ int nf_native_web_status(int ready,int64_t end){
      nf_web_listener_observe(0,end)==1&&nf_native_web_inventory(&b,end)==NF_SERVICE_UNREGISTERED&&
      nf_uhttpd_absence_observe(end)==1&&before(end);
  return state==NF_SERVICE_RUNNING&&nf_uhttpd_generation(a.admin,end,&ag)==1&&ag&&
-    nf_uhttpd_generation(a.portal,end,&pg)==1&&pg&&nf_web_listener_owned(a.admin,a.portal,end)==1&&
+    nf_uhttpd_generation(a.portal,end,&pg)==1&&pg&&nf_web_listener_exclusive(a.admin,a.portal,end)==1&&
     nf_native_web_inventory(&b,end)==NF_SERVICE_RUNNING&&a.admin==b.admin&&a.portal==b.portal&&
     nf_uhttpd_generation(b.admin,end,&ag2)==1&&ag==ag2&&
     nf_uhttpd_generation(b.portal,end,&pg2)==1&&pg==pg2&&before(end);

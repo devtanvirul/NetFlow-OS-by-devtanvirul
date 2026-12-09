@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "socket_holder_review.h"
 struct bindings {unsigned tcp,udp,dhcp;unsigned long long inode[9];};
 static int before(int64_t end){
  struct timespec t;
@@ -123,10 +124,10 @@ static int holds(int proc,const struct bindings *b,int64_t end){
  closedir(dir);return ok&&before(end);
 }
 #endif
-int nf_dhcp_dns_owned_observe(pid_t pid,int guest,int64_t end_ms){
+static int owned_observe(pid_t pid,int guest,int64_t end_ms,int exclusive){
  if(pid<=1||(guest!=0&&guest!=1)||!before(end_ms))return 0;
 #ifndef SYS_pidfd_open
- return 0;
+ (void)exclusive;return 0;
 #else
  int pf=(int)syscall(SYS_pidfd_open,pid,0);
  if(pf<0)return 0;
@@ -135,9 +136,21 @@ int nf_dhcp_dns_owned_observe(pid_t pid,int guest,int64_t end_ms){
  proc=open(path,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
  if(proc<0||!alive(pf)||!same_namespace(proc))goto done;
  struct bindings a={0},b={0};
- ok=collect(guest,&a,end_ms)&&holds(proc,&a,end_ms)&&alive(pf)&&
-    collect(guest,&b,end_ms)&&equal(&a,&b)&&holds(proc,&b,end_ms)&&
+ if(!collect(guest,&a,end_ms)||!holds(proc,&a,end_ms)||!alive(pf))goto done;
+ nf_socket_holder wanted[9];unsigned count=0;
+ for(unsigned i=0;i<9;i++)if(a.inode[i])wanted[count++]=(nf_socket_holder){a.inode[i],pid};
+ if(exclusive&&!nf_socket_holders_observe(wanted,count,end_ms))goto done;
+ if(!collect(guest,&b,end_ms)||!equal(&a,&b)||!holds(proc,&b,end_ms)||!alive(pf))goto done;
+ if(exclusive&&!nf_socket_holders_observe(wanted,count,end_ms))goto done;
+ struct bindings final={0};
+ ok=collect(guest,&final,end_ms)&&equal(&b,&final)&&holds(proc,&final,end_ms)&&
     same_namespace(proc)&&alive(pf)&&before(end_ms);
  done:if(proc>=0)close(proc);close(pf);return ok;
 #endif
+}
+int nf_dhcp_dns_owned_observe(pid_t pid,int guest,int64_t end){
+ return owned_observe(pid,guest,end,0);
+}
+int nf_dhcp_dns_exclusive_observe(pid_t pid,int guest,int64_t end){
+ return owned_observe(pid,guest,end,1);
 }

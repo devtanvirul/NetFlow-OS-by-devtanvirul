@@ -25,7 +25,7 @@ int nf_nds_config_observe(int64_t end){return allow(11,end);}
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
 int nf_dnsmasq_generation(pid_t p,int64_t end,uint64_t *g){*g=42;return p==42&&allow(4,end);}
 int nf_opennds_generation(pid_t p,int64_t end,uint64_t *g){*g=(uint64_t)p;return p==43&&allow(10,end);}
-int nf_dhcp_dns_owned_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
+int nf_dhcp_dns_exclusive_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
 int nf_native_network_profile(int g,int64_t end){(void)g;return allow(6,end);}
 int nf_native_offload_config(int64_t end){return allow(13,end);}
 int nf_observe_bridge_membership(int g,const nf_bridge_member *m,unsigned n,int64_t end){(void)g;(void)m;(void)n;return allow(7,end);}

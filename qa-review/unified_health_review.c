@@ -37,10 +37,10 @@ static int network(nf_unified_health *c,int64_t end){
 static int dhcp(nf_unified_health *c,int64_t end){
  pid_t p=0,q=0;uint64_t a=0,b=0;
  return nf_native_service_pid(NF_SERVICE_DNSMASQ,&p,end)==NF_SERVICE_RUNNING&&
-  nf_dnsmasq_generation(p,end,&a)==1&&a&&nf_dhcp_dns_owned_observe(p,c->guest,end)==1&&
+  nf_dnsmasq_generation(p,end,&a)==1&&a&&nf_dhcp_dns_exclusive_observe(p,c->guest,end)==1&&
   proof(c,NF_PROOF_DHCP,p,end,NULL)&&
   nf_native_service_pid(NF_SERVICE_DNSMASQ,&q,end)==NF_SERVICE_RUNNING&&p==q&&
-  nf_dnsmasq_generation(q,end,&b)==1&&a==b&&nf_dhcp_dns_owned_observe(q,c->guest,end)==1;
+  nf_dnsmasq_generation(q,end,&b)==1&&a==b&&nf_dhcp_dns_exclusive_observe(q,c->guest,end)==1;
 }
 static int nds_sample(void *opaque,int64_t end,nf_nds_lifecycle_sample *sample){
  nf_unified_health *c=opaque;

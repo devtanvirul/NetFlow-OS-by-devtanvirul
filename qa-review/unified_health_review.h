@@ -10,12 +10,12 @@
  * Guard proof includes continuous containment and disabled hardware offload.
  * Network proof includes live DHCP provenance, wireless inventory,
  * DSA/VLAN and IPv6 packet isolation beyond the narrow IPv4-only
- * native inventory/address/forwarding readbacks. DHCP proof includes exclusive socket ownership,
+ * native inventory/address/forwarding readbacks. DHCP proof includes visibility and continuous socket ownership,
  * interface policy, protocol responses and odhcpd state beyond native checks. Firewall proof includes exact
  * fw4 chains and local input policy beyond the required native prefix
  * checks. Firewall and final health both require the narrow empty-heartbeat
  * post-reload profile; populated runtime heartbeat remains unqualified.
- * Web proof includes exclusive ownership, actual TLS/CGI/authenticated
+ * Web proof includes visibility and continuous ownership, actual TLS/CGI/authenticated
  * management and isolation beyond native listener/identity/argv evidence;
  * stopped proof includes independent visibility, absence and no respawn. */
 typedef enum {

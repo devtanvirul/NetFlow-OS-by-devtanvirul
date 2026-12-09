@@ -13,4 +13,6 @@
 int nf_web_listener_observe(int ready,int64_t end_ms);
 /* Per-role sampled inode ownership, not global exclusivity. */
 int nf_web_listener_owned(pid_t admin,pid_t portal,int64_t end_ms);
+/* Stronger sampled visible task FD ownership; not continuous exclusivity. */
+int nf_web_listener_exclusive(pid_t admin,pid_t portal,int64_t end_ms);
 #endif
