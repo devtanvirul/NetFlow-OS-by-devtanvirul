@@ -1,0 +1,24 @@
+name: NetFlow bridge membership review
+on:
+  push:
+    branches: [setup-bridge-membership-review]
+    paths:
+      - 'src/uplink_observation.c'
+      - 'src/uplink_observation.h'
+      - 'tests/native-openwrt/bridge_membership.py'
+      - '.github/workflows/setup-bridge-membership-review.yml'
+permissions:
+  contents: read
+jobs:
+  bridge-membership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict kernel bridge membership check
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/uplink_observation.c src/netconfig.c -o "$RUNNER_TEMP/bridge.so"
+          sudo unshare --net -- python3 tests/native-openwrt/bridge_membership.py "$RUNNER_TEMP/bridge.so"

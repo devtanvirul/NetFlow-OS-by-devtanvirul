@@ -15,4 +15,12 @@ nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest);
  * netifd lease origin, IPv6, link carrier, connectivity or activation proof.
  * Absolute monotonic deadline, internally capped at 1500 ms. */
 int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms);
+/* Fixed Cudy logical port layout plus caller-verified wireless inventory.
+ * Inventory is trusted native state, never request input. All expected
+ * members must exist and be attached exactly; unexpected members fail.
+ * This does not authenticate radio/DSA hardware, VLANs or offload state.
+ * Guest-disabled rejects br-guest. Two bounded link dumps, not atomic. */
+typedef enum { NF_BRIDGE_PERSONAL=1, NF_BRIDGE_SUBSCRIBER=2, NF_BRIDGE_GUEST=3 } nf_bridge_zone;
+typedef struct { const char *name; nf_bridge_zone zone; } nf_bridge_member;
+int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigned count,int64_t end_ms);
 #endif
