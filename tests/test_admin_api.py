@@ -178,6 +178,16 @@ class AdminAPI(unittest.TestCase):
         self.db.execute('DROP TABLE business_settings');self.db.commit()
         self.assertEqual(self.call(path)[0],500)
         self.assertEqual(self.call('/customers')[0],200)
+    def test_setup_capability_contract(self):
+        path='/setup/capabilities'
+        before=self.path.read_bytes()
+        self.assertEqual(self.call(path),(200,dict(validation_available=True,activation_available=False,rollback_scope='firewall_only',native_qualification='pending')))
+        for token,code in (('',401),(self.expired,401),(self.revoked,401),(self.viewer,403)):
+            self.assertEqual(self.call(path,token=token)[0],code)
+        self.assertEqual(self.call(path,'POST',data={})[0],405)
+        self.assertEqual(self.call(path,HTTPS='off')[0],403)
+        self.assertEqual(self.call(path,SERVER_ADDR='10.77.30.1')[0],403)
+        self.assertEqual(self.path.read_bytes(),before)
     def test_offline_setup_preview(self):
         path='/setup/validate'
         data=dict(uplink='dhcp',personal_ssid='Fixture LAN',personal_key='fixture-secret-123',

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define _GNU_SOURCE
-#ifndef NF_NATIVE_READBACK_REVIEW
-#error "Review-only; do not link into installed services"
+#if !defined(NF_NATIVE_READBACK_REVIEW) && !defined(NF_NATIVE_READBACK_DIAGNOSTIC)
+#error "Review or isolated read-only diagnostic only; do not link into installed services"
 #endif
 #include "native_readback_review.h"
 #include "fw4_policy_review.h"

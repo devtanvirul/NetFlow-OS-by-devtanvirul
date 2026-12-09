@@ -7,6 +7,7 @@
 <p id="setup-message" role="status" aria-live="polite"></p>
 <section id="setup-signin" class="card"><h2>Administrator sign in</h2><form id="setup-login"><label>Username<input id="setup-user" autocomplete="username" required maxlength="64"></label><label>Password<input id="setup-password" type="password" autocomplete="current-password" required maxlength="128"></label><button class="primary">Sign in</button></form></section>
 <section id="setup-workspace" hidden>
+<p id="setup-capability" role="status">Activation unavailable. Network validation only.</p>
 <form id="setup-plan">
 <section class="card"><p class="eyebrow">Step 1 / Internet</p><h2>Uplink</h2><label>Connection type<select id="uplink"><option value="dhcp">Ethernet DHCP</option><option value="pppoe">Ethernet PPPoE</option><option value="wisp">Wireless uplink (WISP)</option></select></label>
 <div id="pppoe-fields" class="grid" hidden><label>ISP username<input id="isp_user" maxlength="128" autocomplete="off"></label><label>ISP password<input id="isp_password" type="password" maxlength="128" autocomplete="new-password"></label></div>

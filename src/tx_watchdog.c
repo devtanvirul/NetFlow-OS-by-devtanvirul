@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "config_journal.h"
 #include "receipt_audit.h"
+#include "tx_firewall_poll.h"
 #ifdef NF_NATIVE_UCI_LAB
 #include "stage_writer.h"
 #include "stage_audit.h"
@@ -92,6 +93,7 @@ static int run_fixed_arg(const char *verb,const char *stage){
  return 0;
 }
 static int run_fixed(const char *verb){return run_fixed_arg(verb,NULL);}
+static int close_guard(void *unused){(void)unused;return run_fixed("close");}
 static int reload(void *unused){
  (void)unused;
 #ifdef NF_NATIVE_UCI_LAB
@@ -225,7 +227,7 @@ int main(int argc,char **argv){
    if(!ready)rc=run_fixed("close")&&p>=0&&(!p||nf_live_firewall_recovery_scope(j))&&
       nf_live_recover(j,l,reload,NULL)&&reconcile_receipt(state,j)&&run_fixed("check")&&run_fixed("open")?0:-1;
    else {
-    rc=p<0||(p&&!nf_live_firewall_recovery_scope(j))?-1:nf_live_poll(j,l,now(),reload,NULL);
+    rc=nf_tx_firewall_poll(j,l,p,now,close_guard,reload,NULL);
     if(rc<0)(void)run_fixed("close");
     else {
      char receipt_id[65];int receipt=nf_live_receipt(j,receipt_id);

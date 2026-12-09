@@ -1,0 +1,27 @@
+name: NetFlow actual integration host review
+on:
+  push:
+    branches: [setup-actual-native-integration-review]
+permissions:
+  contents: read
+jobs:
+  staged-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only compiler dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev libssl-dev pkg-config
+      - name: Verify exact candidate package staging and affected authenticated setup
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_openwrt_stage.py -v
+          cd tests
+          python3 -m unittest -v test_admin_api.AdminAPI.test_setup_capability_contract test_admin_api.AdminAPI.test_offline_setup_preview test_admin_api.AdminAPI.test_lab_transaction_routes_not_in_candidate
+          cd ..
+          node --check ui/accounting/setup.mjs
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_tx_firewall_poll.c src/config_journal.c -o "$RUNNER_TEMP/poll"
+          "$RUNNER_TEMP/poll"
+          echo 'PASS: staged native diagnostic compiled; no SDK/firmware or real router execution'

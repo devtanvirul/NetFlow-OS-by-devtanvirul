@@ -69,7 +69,14 @@ class BuildMetadata(unittest.TestCase):
             self.assertEqual((dst/'src/receipt_audit.h').read_bytes(), (ROOT/'src/receipt_audit.h').read_bytes())
             self.assertFalse((dst/'qa-review').exists())
             self.assertFalse((dst/'src/topology_reload.h').exists())
-            self.assertFalse((dst/'src/uplink_observation.c').exists())
+            self.assertEqual((dst/'src/uplink_observation.c').read_bytes(), (ROOT/'src/uplink_observation.c').read_bytes())
+            for name in s.EVIDENCE_MODULES:
+                self.assertEqual((dst/'src'/f'{name}.c').read_bytes(), (ROOT/'qa-review'/f'{name}.c').read_bytes())
+            for name in s.EVIDENCE_HEADERS:
+                self.assertEqual((dst/'src'/f'{name}.h').read_bytes(), (ROOT/'qa-review'/f'{name}.h').read_bytes())
+            self.assertFalse((dst/'src/native_coordinator_review.c').exists())
+            self.assertFalse((dst/'src/topology_service_exec.c').exists())
+            self.assertFalse((dst/'src/unified_health_review.c').exists())
             self.assertTrue((dst/'integration/netflow-tx-watchdog.init').is_file())
             self.assertTrue((dst/'integration/netflow-tx-early.init').is_file())
             self.assertFalse((dst/'src/labexec.c').exists())
@@ -107,7 +114,7 @@ class BuildMetadata(unittest.TestCase):
                             'CFLAGS=-Os -Wall -Wextra -Werror -pedantic'],
                            cwd=dst, check=True, capture_output=True, timeout=120)
             binaries = ('reconcile', 'reconcile-nds', 'admin-api', 'portal-api',
-                        'bootstrap', 'db-init', 'provision', 'setup-watchdog', 'tx-watchdog')
+                        'bootstrap', 'db-init', 'provision', 'setup-watchdog', 'tx-watchdog', 'native-network-evidence')
             self.assertEqual({p.name for p in (dst/'out').iterdir()},
                              set(binaries) | {'config_journal.o', 'netconfig.o'})
             # Same staged C source and migrations, but never run the default

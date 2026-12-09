@@ -33,7 +33,7 @@ endef
 
 define Package/netflow-core-candidate/install
 	$(INSTALL_DIR) $(1)/usr/libexec/netflow-candidate $(1)/usr/share/netflow-candidate/db
-	$(foreach bin,reconcile reconcile-nds bootstrap db-init provision setup-watchdog tx-watchdog,$(INSTALL_BIN) $(PKG_BUILD_DIR)/out/$(bin) $(1)/usr/libexec/netflow-candidate/$(bin);)
+	$(foreach bin,reconcile reconcile-nds bootstrap db-init provision setup-watchdog tx-watchdog native-network-evidence,$(INSTALL_BIN) $(PKG_BUILD_DIR)/out/$(bin) $(1)/usr/libexec/netflow-candidate/$(bin);)
 	$(INSTALL_DATA) ./db/*.sql $(1)/usr/share/netflow-candidate/db/
 	$(CP) ./integration $(1)/usr/share/netflow-candidate/
 	sh ./web-roots.sh ./ui $(PKG_BUILD_DIR)/out $(1)/usr/share/netflow-candidate/www

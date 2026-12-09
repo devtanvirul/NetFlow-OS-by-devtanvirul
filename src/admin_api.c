@@ -205,6 +205,18 @@ int main(void){
   status=200;goto done;
  }
 #endif
+ /* Authenticated, read-only capability contract. Never invoke a privileged
+  * diagnostic from CGI or claim observations from a package capability. */
+ if(!strcmp(path,"/setup/capabilities")){
+  if(write){status=405;goto done;}
+  if(!admin){status=403;goto done;}
+  out=json_object_new_object();DB(out);
+  json_object_object_add(out,"validation_available",json_object_new_boolean(1));
+  json_object_object_add(out,"activation_available",json_object_new_boolean(0));
+  json_object_object_add(out,"rollback_scope",json_object_new_string("firewall_only"));
+  json_object_object_add(out,"native_qualification",json_object_new_string("pending"));
+  status=200;goto done;
+ }
  /* Read back the durable terminal decision only; never infer pending or
     successful activation from a request intent/HTTP result. A new valid
     admin session for the initiating actor may read history, not confirm. */

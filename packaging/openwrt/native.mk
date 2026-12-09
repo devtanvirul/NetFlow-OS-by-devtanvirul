@@ -7,10 +7,11 @@ COMMON = $(CPPFLAGS) $(CFLAGS) -std=c99 -I$(SRC)
 RUNTIME = runtime nds_adapter usage_buffer billing network neighbor enforce refresh usage supervisor service_loop
 ADMIN = admin_api billing auth ledger netconfig personal_inventory
 PORTAL = portal_api billing network neighbor
+EVIDENCE = native_network_evidence uplink_observation netconfig native_readback_review nft_guard_review fw4_policy_review service_inventory_review web_service_review web_listener_observe dhcp_identity nds_absence_review network_policy_review netifd_wan_review
 sources = $(addprefix $(SRC)/,$(addsuffix .c,$(1)))
 headers = $(wildcard $(SRC)/*.h)
 .PHONY: all
-all: $(OUT)/reconcile $(OUT)/reconcile-nds $(OUT)/admin-api $(OUT)/portal-api $(OUT)/bootstrap $(OUT)/db-init $(OUT)/provision $(OUT)/config_journal.o $(OUT)/netconfig.o $(OUT)/setup-watchdog $(OUT)/tx-watchdog
+all: $(OUT)/reconcile $(OUT)/reconcile-nds $(OUT)/admin-api $(OUT)/portal-api $(OUT)/bootstrap $(OUT)/db-init $(OUT)/provision $(OUT)/config_journal.o $(OUT)/netconfig.o $(OUT)/setup-watchdog $(OUT)/tx-watchdog $(OUT)/native-network-evidence
 $(OUT):
 	mkdir -p "$@"
 $(OUT)/reconcile: $(call sources,$(RUNTIME)) $(headers) | $(OUT)
@@ -37,3 +38,7 @@ $(OUT)/setup-watchdog: $(call sources,setup_watchdog config_journal) $(headers) 
 
 $(OUT)/tx-watchdog: $(call sources,tx_watchdog config_journal) $(headers) | $(OUT)
 	$(CC) $(COMMON) $(call sources,tx_watchdog config_journal) $(LDFLAGS) -lsqlite3 $(LDLIBS) -o "$@"
+
+# Diagnostic executable only: never linked into CGI/watchdog or init services.
+$(OUT)/native-network-evidence: $(call sources,$(EVIDENCE)) $(headers) | $(OUT)
+	$(CC) $(COMMON) -DNF_NATIVE_READBACK_DIAGNOSTIC $(call sources,$(EVIDENCE)) $(LDFLAGS) -ljson-c $(LDLIBS) -o "$@"
