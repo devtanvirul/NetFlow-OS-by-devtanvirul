@@ -1,6 +1,16 @@
+## Native qualification readiness checkpoint (20) — 2026-12-09
+
+- Exact verified source 08e9ff72e190b6d7820820880b8f268d3314f456, tree 153f5e651d3aee20dee369feb8a683982fc4bc6c, branch setup-native-recovery-release-correction. CI run 48301982971/job 148296407917 completed SUCCESS; logs reviewed: actual isolated nft guard script/readback, committed offload checks and durable SQLite release retry exactly one audit; real nonempty heartbeat and unsafe committed defaults prevent guard release; failed terminal release leaves both actual guards installed. Affected staged diagnostic and watchdog host compilation passed. Prior 48301610571 remains FAILURE, corrected fixture verified by successor.
+- Freeze this exact verified source for prospective limited diagnostic review only. This checkpoint changes documentation only, not source, activation, workflow, UI, schema or dependencies. No new CI/build required or dispatched. Existing broader historical PASS results belong to their own exact sources, not a full regression/target qualification of this SHA.
+- IPv6 policy direction previously approved: preserve features, per-zone fail-closed, no silent global disable; actual stock IPv6/NDP/odhcpd/DSA qualification remains OPEN. Setup validation-only, activation_ready=false; installed recovery firewall-only. Real stock DHCP/PPPoE authentication/WISP station, full setup apply/recovery, combined native openNDS/fw4/procd/uhttpd/TLS/CGI, performance and continuity remain unqualified. No feature deletion or security gate reduction.
+- Immediate blockers: owner-provisioned separate PRIVATE QA destination with restricted retention, least privilege and environment approval; review authenticated upstream trust, exact source import and scanner/retention hooks including negative fixtures (historical qa-review/BOOT_AND_RETENTION.md at c66335b57cc33bf2b7ab0e6680cb2fb5e45e4ec6); explicit later authorization for exact-source, limited isolated diagnostic build. Original private repo and public artifact retention are not authorized. Prior integrated warm reboot 48238366636/job 148078998973 FAILURE remains unresolved, same live QEMU process and absolute 240s gate unchanged. Physical exact standard Cudy WR3000S V1 spare still not confirmed available; separate recovery rehearsal and flash approval required.
+- Next: review/provision private QA destination and approve retention design WITHOUT building; then obtain specific exact-source diagnostic authorization before any build. No equivalent host-only churn. No firmware/SDK/ImageBuilder/QEMU, production contact, main merge, publication or flash this turn. Final BIN NOT QUALIFIED; flash_authorized=false. 15 MiB remains goal, not a fresh measured result.
+
+---
+
 # Final qualification preparation — 2026-12-09
 
-## Frozen preparation baseline, not build authorization
+## Historical preparation baseline (superseded by verified checkpoint above)
 
 Source f08f1f7df7b2455a9d0db7d2b8a0b7094b86b1ff, tree 208c5fc1ddfab522601f5e60ac04ec3e0e9bf866, branch setup-native-final-review. Exact CI run 48276407474/job 148207245080 SUCCESS: actual disposable owned journal recovery, terminal guard close and exact snapshot/health before receipt acknowledgement and guard open, failure preserves receipt; staged candidate host compilation and fresh schema OK. Earlier 887853e7fb2052201bc61bd766aa814e4a8d278b run 48275598291/job 148204414894 SUCCESS: sealed readback and bound firewall rollback. Setup capability and staged package subtests on 2d36524b73f27d89d01ae4c2a059e682c56adc9f run 48274794677 passed; that run remains FAILURE overall (owned receipt fixture mismatch), corrected by successor. No new test execution needed for this documentation checkpoint.
 
@@ -10,9 +20,9 @@ This exact source is a candidate for *limited diagnostic qualification*, not rel
 
 | Prerequisite | Status / acceptance |
 |---|---|
-| Host source baseline | PASS, exact SHA/tree/job above. |
+| Latest targeted host baseline | PASS, exact checkpoint 08e9ff72e190b6d7820820880b8f268d3314f456/run 48301982971/job 148296407917 above; full current-source native qualification remains open. |
 | Qualification scope | Proposed: one isolated x86 diagnostic candidate to investigate the existing integrated warm reboot failure and test the actual packaged firewall recovery/readback; NOT full setup activation or Cudy qualification. Owner approval required. |
-| IPv6 product behavior | OPEN: recommend preserving existing product features and explicitly defining safe per-zone IPv6 policy. No silent disable. For initial diagnostic only, the existing narrow IPv4-only observer rejects unsupported IPv6 and must keep activation blocked. It cannot qualify native stock IPv6 defaults. |
+| IPv6 product behavior | Direction approved: preserve existing features with per-zone fail-closed policy, no silent disable. Actual stock IPv6/NDP/odhcpd/DSA qualification OPEN. Initial narrow diagnostic must keep activation blocked when unsupported. |
 | Full native development | OPEN: bind trusted prior/next profiles to exact snapshots, integrate authenticated setup apply/recovery and native evidence providers for real netifd DHCP/odhcpd, PPPoE session, WISP station, VLAN/DSA/offload, continuous containment, openNDS loaded config/lifecycle, TLS/CGI/authenticated management and end-to-end. Preserve agreed feature scope and UI/SQLite v5. |
 | Restricted artifact retention | BLOCKED: owner-provisioned separate private QA repository, least privilege, environment approval, exact-source review and approved scanner/retention workflow. Public source repo artifacts are not private. Original private repository not authorized. |
 | Build permission | NOT GRANTED: explicit owner permission for one exact-source isolated build and its qualification scope; no automatic workflow dispatch. |
@@ -31,4 +41,4 @@ Standard cudy_wr3000s-v1, cudy,wr3000s-v1, mediatek/filogic, aarch64_cortex-a53,
 
 ## Next action / stop
 
-Do not create another equivalent host-only review batch. Owner must settle IPv6 product scope and private QA destination; proceed with real integration work and a separately authorized diagnostic plan only where prerequisites are available. If unavailable, stop at this checkpoint. No firmware, SDK, ImageBuilder, QEMU, production access, main merge or publication this turn. Final BIN NOT QUALIFIED; flash_authorized=false.
+Do not create another equivalent host-only review batch. Owner must settle the private QA destination and retention design; IPv6 direction is approved but verification remains open. Proceed with separately authorized diagnostic work only where prerequisites are available. If unavailable, stop at this checkpoint. No firmware, SDK, ImageBuilder, QEMU, production access, main merge or publication this turn. Final BIN NOT QUALIFIED; flash_authorized=false.
