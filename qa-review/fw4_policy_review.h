@@ -19,4 +19,6 @@ int nf_tx_guard_policy_parse(const char *text,size_t len);
 /* Complete fixed bridge nf_l2 table or exact inet nf_guard forward chain.
  * No proof of per-customer chains, global offload or continuous integrity. */
 int nf_runtime_guard_policy_parse(const char *,size_t,int l2,const char *wan);
+/* Empty global nft flowtable inventory, successful fixed command only. */
+int nf_runtime_no_flowtables_parse(const char *,size_t);
 #endif

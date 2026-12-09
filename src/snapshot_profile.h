@@ -11,4 +11,5 @@ int nf_snapshot_profile_parse(const char *,size_t,nf_snapshot_profile *);
 /* Non-secret expected SSIDs and station radio only; compare keys in place. */
 typedef struct {char ssid[4][33];int station_radio;int channel[2];} nf_wireless_intent;
 int nf_wireless_intent_parse(const char *,size_t,nf_uplink,int guest,nf_wireless_intent *);
+int nf_committed_offload_parse(const char *,size_t);
 #endif

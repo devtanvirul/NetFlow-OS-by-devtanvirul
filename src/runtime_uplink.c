@@ -19,29 +19,44 @@ int nf_runtime_uplink_same(const nf_runtime_uplink *a,const nf_runtime_uplink *b
    same(&a->file,&b->file)&&a->dir.st_dev==b->dir.st_dev&&a->dir.st_ino==b->dir.st_ino&&
    a->dir.st_uid==b->dir.st_uid&&a->dir.st_mode==b->dir.st_mode;
 }
-int nf_runtime_uplink_read(int dir,nf_runtime_uplink *out,char *scratch){
- if(!out||!scratch)return 0;
- memset(out,0,sizeof *out);nf_runtime_uplink value={0};struct stat last,path;
- int fd=-1,ok=0;size_t n=0;
- if(fstat(dir,&value.dir)||!S_ISDIR(value.dir.st_mode)||value.dir.st_uid!=geteuid()||(value.dir.st_mode&022))goto done;
- fd=openat(dir,"network",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
- if(fd<0||fstat(fd,&value.file)||!S_ISREG(value.file.st_mode)||
-    value.file.st_uid!=geteuid()||value.file.st_nlink!=1||(value.file.st_mode&07777)!=0600||
-    value.file.st_size<=0||value.file.st_size>65536)goto done;
- while(n<(size_t)value.file.st_size){
-  ssize_t got=read(fd,scratch+n,(size_t)value.file.st_size-n);
+/* Only fixed internal filenames. Committed UCI files, not libuci delta
+ * overlays. File and path identity checked across the bounded read. */
+static int read_fixed(int dir,const char *name,int private,struct stat *file,struct stat *directory,char *scratch,size_t *len){
+ struct stat last,path;
+ int fd=-1,ok=0;size_t n=0;*len=0;
+ if(fstat(dir,directory)||!S_ISDIR(directory->st_mode)||directory->st_uid!=geteuid()||(directory->st_mode&022))goto done;
+ fd=openat(dir,name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+ if(fd<0||fstat(fd,file)||!S_ISREG(file->st_mode)||
+    file->st_uid!=geteuid()||file->st_nlink!=1||
+    ((file->st_mode&07777)!=0600&&(private||(file->st_mode&07777)!=0644))||
+    file->st_size<=0||file->st_size>65536)goto done;
+ while(n<(size_t)file->st_size){
+  ssize_t got=read(fd,scratch+n,(size_t)file->st_size-n);
   if(got<0&&errno==EINTR)continue;
   if(got<=0)goto done;
   n+=(size_t)got;
  }
  char extra;ssize_t got;
  do{got=read(fd,&extra,1);}while(got<0&&errno==EINTR);
- if(got!=0||fstat(fd,&last)||!same(&value.file,&last)||
-    fstatat(dir,"network",&path,AT_SYMLINK_NOFOLLOW)||!same(&value.file,&path)||
-    !nf_snapshot_profile_parse(scratch,n,&value.profile)||
-    !nf_runtime_uplink_device(value.profile.mode))goto done;
- *out=value;ok=1;
- done:if(fd>=0)close(fd);
+ if(got!=0||fstat(fd,&last)||!same(file,&last)||
+    fstatat(dir,name,&path,AT_SYMLINK_NOFOLLOW)||!same(file,&path))goto done;
+ *len=n;ok=1;
+ done:if(fd>=0)close(fd);return ok;
+}
+static void wipe_buffer(char *scratch){
  volatile char *wipe=scratch;for(size_t i=0;i<65537;i++)wipe[i]=0;
- return ok;
+}
+int nf_runtime_uplink_read(int dir,nf_runtime_uplink *out,char *scratch){
+ if(!out||!scratch)return 0;
+ memset(out,0,sizeof *out);nf_runtime_uplink value={0};size_t n=0;
+ int ok=read_fixed(dir,"network",1,&value.file,&value.dir,scratch,&n)&&
+    nf_snapshot_profile_parse(scratch,n,&value.profile)&&nf_runtime_uplink_device(value.profile.mode);
+ if(ok)*out=value;
+ wipe_buffer(scratch);return ok;
+}
+int nf_runtime_offload_read(int dir,char *scratch){
+ if(!scratch)return 0;
+ struct stat file,folder;size_t n=0;
+ int ok=read_fixed(dir,"firewall",0,&file,&folder,scratch,&n)&&nf_committed_offload_parse(scratch,n);
+ wipe_buffer(scratch);return ok;
 }

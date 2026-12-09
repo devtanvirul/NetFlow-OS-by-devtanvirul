@@ -176,3 +176,38 @@ int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int gues
  }
  out->station_radio=station;out->channel[0]=channels[0];out->channel[1]=channels[1];return 1;
 }
+
+/* Narrow committed UCI firewall syntax. Require exactly one anonymous
+ * defaults section and explicit safe settings; never consult UCI deltas.
+ * Other firewall rules are independently qualified. No writes. */
+int nf_committed_offload_parse(const char *data,size_t len){
+ if(!data||!len||len>65536||memchr(data,0,len))return 0;
+ unsigned lines=0,defaults=0,mask=0;int section=0;
+ const char *const names[]={"flow_offloading","flow_offloading_hw","auto_includes"};
+ const char *const values[]={"0","0","1"};
+ const char *q=data,*end=data+len;
+ while(q<end){
+  const char *nl=memchr(q,'\n',(size_t)(end-q));
+  if(!nl||++lines>4096||nl-q>1024)return 0;
+  const char *at=q;q=nl+1;
+  while(at<nl&&space(*at))at++;
+  if(at==nl||*at=='#')continue;
+  word a,b,c,d;
+  if(token(&at,nl,&a)!=1||token(&at,nl,&b)!=1)return 0;
+  int third=token(&at,nl,&c);
+  if(third<0||token(&at,nl,&d)!=0)return 0;
+  if(eq(a,"config")){
+   if(eq(b,"defaults")){
+    if(third||defaults++)return 0;
+    section=1;
+   }else section=2;
+   continue;
+  }
+  if(!section||third!=1||(!eq(a,"option")&&!eq(a,"list")))return 0;
+  for(unsigned i=0;i<3;i++)if(eq(b,names[i])){
+   if(section!=1||!eq(a,"option")||(mask&(1u<<i))||!eq(c,values[i]))return 0;
+   mask|=1u<<i;
+  }
+ }
+ return defaults==1&&mask==7;
+}

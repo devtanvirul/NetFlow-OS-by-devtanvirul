@@ -26,11 +26,44 @@ static void write_profile(int d,int mode,int g){
  assert(f>=0&&write(f,buf,(size_t)n)==n&&!close(f));
 }
 static void wiped(const char *p){for(size_t i=0;i<65537;i++)assert(!p[i]);}
+static void firewall_file(int d,const char *text){
+ int f=openat(d,"firewall",O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+ assert(f>=0&&write(f,text,strlen(text))==(ssize_t)strlen(text)&&!close(f));
+}
+static void offload_cases(int d,char *scratch){
+ const char *good="config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\nconfig zone\n option name 'lan'\n list network 'lan'\n";
+ firewall_file(d,good);
+ assert(nf_runtime_offload_read(d,scratch));wiped(scratch);
+ assert(!fchmodat(d,"firewall",0644,0)&&nf_runtime_offload_read(d,scratch));
+ assert(!fchmodat(d,"firewall",0664,0)&&!nf_runtime_offload_read(d,scratch));
+ assert(!fchmodat(d,"firewall",0600,0));
+ const char *bad[]={
+ "config defaults\n option flow_offloading '1'\n option flow_offloading_hw '0'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0'\n option flow_offloading_hw '1'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '0'\n",
+ "config defaults\n option flow_offloading '0'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\nconfig defaults\n",
+ "config defaults 'named'\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\n",
+ "config defaults\n list flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0';\n option flow_offloading_hw '0'\n option auto_includes '1'\n",
+ "config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\nconfig zone\n option flow_offloading '1'\n"};
+ for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){
+  firewall_file(d,bad[i]);assert(!nf_runtime_offload_read(d,scratch));wiped(scratch);
+ }
+ firewall_file(d,good);
+ assert(!linkat(d,"firewall",d,"alias",0)&&!nf_runtime_offload_read(d,scratch));
+ assert(!unlinkat(d,"alias",0)&&!unlinkat(d,"firewall",0)&&!symlinkat("missing",d,"firewall"));
+ assert(!nf_runtime_offload_read(d,scratch));wiped(scratch);
+ assert(!unlinkat(d,"firewall",0));
+ puts("PASS: committed offload settings, disabled auto-includes, duplicates, wrong values and unsafe file rejection");
+}
 int main(void){
  umask(077);char tmp[]="/tmp/nf-wired-XXXXXX";assert(mkdtemp(tmp));
  int d=open(tmp,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);assert(d>=0);
  service *c=calloc(1,sizeof *c);assert(c);
  c->json=malloc(CAP+1);assert(c->json);
+ offload_cases(d,c->json);
  nf_runtime_uplink a,b;
  for(int m=0;m<2;m++)for(int g=0;g<2;g++){
   write_profile(d,m,g);

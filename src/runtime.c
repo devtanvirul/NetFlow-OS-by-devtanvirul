@@ -66,7 +66,7 @@ static void stop(int sig){(void)sig;stopping=1;}
 static int64_t mono(void *p){(void)p;struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
 static int waitms(unsigned n,void *p){(void)p;struct timespec t={n/1000,(long)(n%1000)*1000000};return !nanosleep(&t,NULL)||stopping;}
 static int stopped(void *p){(void)p;return stopping;}
-typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,RUNTIME_WAN,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
+typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,RUNTIME_WAN,RUNTIME_FLOWTABLES,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
 /* Fixed argv, bounded input/output, no shell. Private caller only. */
 static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac){
  if(!out||cap<2||cap>CAP+1||which<APPLY||which>NDS_DEAUTH)return 0;
@@ -88,6 +88,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
 #endif
  char *const l2[]={NF_NFT_PATH,"-j","list","table","bridge","nf_l2",NULL};
  char *const forward[]={NF_NFT_PATH,"-j","list","chain","inet","nf_guard","forward",NULL};
+ char *const flowtables[]={NF_NFT_PATH,"-j","list","flowtables",NULL};
  char *const wanstatus[]={"/bin/ubus","call","network.interface.wan","status",NULL};
  char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
@@ -98,7 +99,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
   if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||
      chdir("/")||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||
      dup2(capture,1)<0||dup2(null,2)<0||syscall(SYS_close_range,3u,UINT_MAX,0u))_exit(126);
-  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==RUNTIME_WAN?wanstatus:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
+  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==RUNTIME_WAN?wanstatus:which==RUNTIME_FLOWTABLES?flowtables:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
 #ifdef NF_RUNTIME_EXEC_FIXTURE
   execve("/proc/self/exe",argv,env);
 #else
@@ -147,10 +148,11 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
 }
 static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg(which,batch,out,cap,NULL);}
 #ifdef NF_RUNTIME_FW4_READBACK
-/* Capture only fw4, not per-customer counter/rule inventory. Use the
- * existing bounded executor and reuse the caller's buffer. */
+/* Sample fw4 and global flowtable inventory without dumping per-customer
+ * rule/counter state. Reuse caller buffer and existing bounded executor. */
 static int runtime_fw4_ok(char *buf){
- return execute(GATE,NULL,buf,262145)&&nf_fw4_runtime_policy_parse(buf,strlen(buf));
+ return execute(GATE,NULL,buf,262145)&&nf_fw4_runtime_policy_parse(buf,strlen(buf))&&
+        execute(RUNTIME_FLOWTABLES,NULL,buf,16385)&&nf_runtime_no_flowtables_parse(buf,strlen(buf));
 }
 static int runtime_guards_ok(char *buf,const char *wan){
  return execute(RUNTIME_L2,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),1,wan)&&
@@ -177,7 +179,7 @@ static const char *runtime_wan(const service *c){
 static int runtime_profile(service *c,nf_runtime_uplink *out){
  int dir=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
  if(dir<0)return 0;
- int ok=nf_runtime_uplink_read(dir,out,c->json);close(dir);return ok;
+ int ok=nf_runtime_offload_read(dir,c->json)&&nf_runtime_uplink_read(dir,out,c->json);close(dir);return ok;
 }
 /* Guarded native mode only. Fixed netifd call and actual kernel route/link
  * readback, no request-supplied interface. PPPoE session inventory is

@@ -298,3 +298,23 @@ int nf_runtime_guard_policy_parse(const char *text,size_t len,int l2,const char 
  ok=meta==1&&(!l2||table==1)&&chain==1&&rules==(l2?2u:6u);
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }
+
+/* Successful bounded global "nft -j list flowtables" output. Refuse
+ * anything other than a single schema header. This does not prove
+ * absence of vendor acceleration outside the nft flowtable subsystem. */
+int nf_runtime_no_flowtables_parse(const char *text,size_t len){
+ if(!text||!len||len>16384||memchr(text,0,len))return 0;
+ size_t lex=0,parsed=0;if(!lexical_keys(text,len,&lex))return 0;
+ struct json_tokener *tok=json_tokener_new_ex(16);if(!tok)return 0;
+ json_tokener_set_flags(tok,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
+ json_object *root=json_tokener_parse_ex(tok,text,(int)len),*rows=NULL,*row=NULL,*meta=NULL;
+ int ok=root&&json_tokener_get_error(tok)==json_tokener_success&&json_tokener_get_parse_end(tok)==len&&
+  json_object_is_type(root,json_type_object)&&json_object_object_length(root)==1&&
+  tree_keys(root,0,&parsed)&&parsed==lex&&json_object_object_get_ex(root,"nftables",&rows)&&
+  json_object_is_type(rows,json_type_array)&&json_object_array_length(rows)==1&&
+  (row=json_object_array_get_idx(rows,0))&&json_object_is_type(row,json_type_object)&&
+  json_object_object_length(row)==1&&json_object_object_get_ex(row,"metainfo",&meta)&&
+  json_object_is_type(meta,json_type_object)&&num(meta,"json_schema_version",1);
+ if(root)json_object_put(root);
+ json_tokener_free(tok);return ok;
+}

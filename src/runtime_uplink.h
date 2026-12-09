@@ -10,4 +10,6 @@ typedef struct {nf_snapshot_profile profile;struct stat file,dir;} nf_runtime_up
 int nf_runtime_uplink_read(int dir,nf_runtime_uplink *,char *scratch);
 int nf_runtime_uplink_same(const nf_runtime_uplink *,const nf_runtime_uplink *);
 const char *nf_runtime_uplink_device(nf_uplink);
+/* Read fixed committed firewall, 0600 or 0644, reject unsafe/ambiguous defaults. */
+int nf_runtime_offload_read(int dir,char *scratch);
 #endif
