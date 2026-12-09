@@ -94,6 +94,16 @@ static int run_fixed_arg(const char *verb,const char *stage){
 }
 static int run_fixed(const char *verb){return run_fixed_arg(verb,NULL);}
 static int close_guard(void *unused){(void)unused;return run_fixed("close");}
+typedef struct {int state,journal;} terminal_ctx;
+static int terminal_health(void *unused){(void)unused;return run_fixed("check");}
+static int terminal_audit(void *opaque){
+ terminal_ctx *c=opaque;return reconcile_receipt(c->state,c->journal);
+}
+static int terminal_open(void *unused){(void)unused;return run_fixed("open");}
+static int finish_guarded(int state,int j,int l){
+ terminal_ctx c={state,j};
+ return nf_tx_firewall_finish(j,l,close_guard,terminal_health,terminal_audit,terminal_open,&c);
+}
 static int reload(void *unused){
  (void)unused;
 #ifdef NF_NATIVE_UCI_LAB
@@ -225,14 +235,14 @@ int main(int argc,char **argv){
    int rc;
    int p=pending(j);
    if(!ready)rc=run_fixed("close")&&p>=0&&
-      nf_live_firewall_recover(j,l,reload,NULL)&&reconcile_receipt(state,j)&&run_fixed("check")&&run_fixed("open")?0:-1;
+      nf_live_firewall_recover(j,l,reload,NULL)&&finish_guarded(state,j,l)?0:-1;
    else {
     rc=nf_tx_firewall_poll(j,l,p,now,close_guard,reload,NULL);
     if(rc<0)(void)run_fixed("close");
     else {
      char receipt_id[65];int receipt=nf_live_receipt(j,receipt_id);
-     if(receipt<0||!reconcile_receipt(state,j)){(void)run_fixed("close");ready=0;rc=-1;}
-     else if((rc==1||receipt>0)&&(!run_fixed("check")||!run_fixed("open"))){ready=0;rc=-1;}
+     if(receipt<0){(void)run_fixed("close");ready=0;rc=-1;}
+     else if((rc==1||receipt>0)&&!finish_guarded(state,j,l)){ready=0;rc=-1;}
     }
    }
    if(flock(j,LOCK_UN))return 1;

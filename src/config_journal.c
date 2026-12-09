@@ -392,6 +392,16 @@ int nf_live_firewall_poll(int d,int l,int64_t now,nf_reload_fn reload,void *ctx)
  if(now>=0&&now<deadline)return 0;
  return nf_live_firewall_recover(d,l,reload,ctx)?1:-1;
 }
+/* Terminal receipt remains authoritative only for its exact saved
+ * firewall-only snapshot. No pending marker, no changed topology and
+ * no active drift. Caller holds exclusive journal lock. */
+int nf_live_firewall_receipt_matches(int d,int l,int outcome){
+ char id[NF_TX_ID_LEN+1];unsigned scope,active;
+ return live_distinct(d,l)&&(outcome==1||outcome==2)&&
+        nf_live_receipt(d,id)==outcome&&
+        change_scope(d,d,"prior.","next.",&scope)&&!(scope&~(unsigned)NF_CHANGE_FIREWALL)&&
+        change_scope(d,l,outcome==1?"next.":"prior.","",&active)&&active==0;
+}
 /* Explicit owned confirmation with independent guarded recovery. Unlike
  * legacy entry points, reject a mismatched owner before invoking recovery.
  * All callbacks and file reads run under the caller's exclusive lock. */

@@ -109,4 +109,5 @@ int nf_live_firewall_recovery_scope(int journal);
  * unknown active changes leave pending intact. Legacy APIs unchanged. */
 int nf_live_firewall_recover(int journal,int active,nf_reload_fn reload,void *ctx);
 int nf_live_firewall_poll(int journal,int active,int64_t now,nf_reload_fn reload,void *ctx);
+int nf_live_firewall_receipt_matches(int journal,int active,int outcome);
 #endif

@@ -1,0 +1,23 @@
+name: NetFlow terminal recovery readiness review
+on:
+  push:
+    branches: [setup-native-final-review]
+permissions:
+  contents: read
+jobs:
+  terminal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only compiler dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Verify affected terminal recovery and staged host compile
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_tx_firewall_poll.c src/config_journal.c -o "$RUNNER_TEMP/poll"
+          "$RUNNER_TEMP/poll"
+          cd tests
+          python3 -m unittest -v test_openwrt_stage.BuildMetadata.test_staged_native_build_and_fresh_schema

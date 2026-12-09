@@ -13,7 +13,7 @@ static const char id[]="0123456789abcdef0123456789abcdef0123456789abcdef01234567
 static const char owner[]="fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 static int64_t instant=0;
 static int64_t clock_s(void){return instant;}
-typedef struct {int j,l,closed,fail,calls,reloads,reload_fail,drift_after;} state;
+typedef struct {int j,l,closed,fail,calls,reloads,reload_fail,drift_after,health_fail,healths,audits,opens;} state;
 static int close_guard(void *v){
  state *s=v;s->calls++;if(s->fail)return 0;s->closed=1;instant=30;return 1;
 }
@@ -22,6 +22,19 @@ static int reload(void *v){
  state *s=v;assert(s->closed&&nf_live_prior_matches(s->j,s->l));s->reloads++;
  if(s->drift_after)put(s->l,"wireless","drift-after");
  return !s->reload_fail;
+}
+static int health(void *v){
+ state *s=v;assert(s->closed);s->healths++;return !s->health_fail;
+}
+static int audit(void *v){
+ state *s=v;assert(s->closed&&s->healths);
+ char id[65];int result=nf_live_receipt(s->j,id);
+ assert(result==2&&nf_live_firewall_receipt_matches(s->j,s->l,result));
+ s->audits++;return nf_live_receipt_ack(s->j,id,result);
+}
+static int open_guard(void *v){
+ state *s=v;char id[65];assert(s->closed&&nf_live_receipt(s->j,id)==0);
+ s->opens++;s->closed=0;return 1;
 }
 static int begin_reload(void *v){(void)v;return 1;}
 static void put(int d,const char *n,const char *v){
@@ -65,8 +78,22 @@ int main(void){
  assert(f.reloads==2&&nf_live_pending_scope(jd,&scope)&&nf_live_receipt(jd,receipt)==0);
  put(ld,"wireless","prior");f.drift_after=0;
  assert(nf_live_firewall_recover(jd,ld,reload,&f));
- assert(f.reloads==3&&nf_live_receipt(jd,receipt)==2&&!strcmp(receipt,id)&&nf_live_receipt_ack(jd,id,2));
- assert(nf_tx_firewall_poll(jd,ld,0,clock_s,close_guard,reload,&f)==0&&f.calls==4);
+ assert(f.reloads==3&&nf_live_receipt(jd,receipt)==2&&!strcmp(receipt,id));
+ assert(nf_live_firewall_receipt_matches(jd,ld,2)&&!nf_live_firewall_receipt_matches(jd,ld,1));
+ f.fail=1;
+ assert(!nf_tx_firewall_finish(jd,ld,close_guard,health,audit,open_guard,&f));
+ assert(!f.healths&&!f.audits&&!f.opens&&nf_live_receipt(jd,receipt)==2);
+ f.fail=0;put(ld,"firewall","unknown");
+ assert(!nf_tx_firewall_finish(jd,ld,close_guard,health,audit,open_guard,&f));
+ assert(!f.healths&&!f.audits&&!f.opens&&nf_live_receipt(jd,receipt)==2);
+ put(ld,"firewall","prior");f.health_fail=1;
+ assert(!nf_tx_firewall_finish(jd,ld,close_guard,health,audit,open_guard,&f));
+ assert(f.healths==1&&!f.audits&&!f.opens&&nf_live_receipt(jd,receipt)==2);
+ f.health_fail=0;
+ assert(nf_tx_firewall_finish(jd,ld,close_guard,health,audit,open_guard,&f));
+ assert(f.healths==2&&f.audits==1&&f.opens==1&&!f.closed&&nf_live_receipt(jd,receipt)==0);
+ int calls=f.calls;
+ assert(nf_tx_firewall_poll(jd,ld,0,clock_s,close_guard,reload,&f)==0&&f.calls==calls);
  put(nd,"network","other");
  assert(nf_live_begin_owned(jd,ld,nd,40,id,owner,begin_reload,NULL));
  f.closed=0;
@@ -81,5 +108,6 @@ int main(void){
  }
  close(ld);close(nd);close(jd);assert(!rmdir(l)&&!rmdir(n)&&!rmdir(j));
  puts("PASS: owned journal receipt, guard failure and deadline crossing, exact active snapshot binding, unrelated inode preservation, reload/drift retry and topology scope rejection");
+ puts("PASS: terminal guard close, exact snapshot and health before audit acknowledgement and guard open; failure preserves receipt");
  return 0;
 }
