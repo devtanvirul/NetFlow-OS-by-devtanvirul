@@ -25,4 +25,8 @@ int nf_observe_wired_dhcp_match(int guest,const char *local,unsigned prefix,cons
 typedef enum { NF_BRIDGE_PERSONAL=1, NF_BRIDGE_SUBSCRIBER=2, NF_BRIDGE_GUEST=3 } nf_bridge_zone;
 typedef struct { const char *name; nf_bridge_zone zone; } nf_bridge_member;
 int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigned count,int64_t end_ms);
+/* Mode-specific kernel address/peer/default-route evidence. WISP device
+ * must be independently authenticated as station; PPPoE link must be
+ * independently authenticated as actual PPP session. No activation proof. */
+int nf_observe_mode_uplink_match(nf_uplink mode,const char *device,int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms);
 #endif

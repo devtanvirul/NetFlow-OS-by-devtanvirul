@@ -26,4 +26,8 @@ int nf_native_web_status(int ready,int64_t end_ms);
 int nf_native_offload_config(int64_t end_ms);
 int nf_native_network_profile(int guest,int64_t end_ms);
 int nf_native_dhcp_policy(int guest,int64_t end_ms);
+/* Additional-mode read-only evidence; not used for activation until
+ * actual PPP/radio, DHCP/odhcpd and full policy gates are qualified. */
+int nf_native_mode_uplink_observe(nf_uplink mode,const char *device,int guest,int64_t end_ms);
+int nf_native_mode_network_observe(nf_uplink mode,const char *device,int guest,int64_t end_ms);
 #endif

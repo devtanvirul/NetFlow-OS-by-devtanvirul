@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 #define NF_CAPTURE_MAX 262144u
-typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB,READ_NETWORK,READ_FW_CONFIG,READ_DHCP_CONFIG } read_op;
+typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB,READ_NETWORK,READ_FW_CONFIG,READ_DHCP_CONFIG,READ_WWAN } read_op;
 static int64_t ms(void){
  struct timespec t;
  if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
@@ -54,7 +54,8 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  char *const network[]={"/bin/ubus","call","network.interface","dump",NULL};
  char *const fwconfig[]={"/sbin/uci","-q","show","firewall",NULL};
  char *const dhcpconfig[]={"/sbin/uci","-q","show","dhcp",NULL};
- char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:op==READ_NETWORK?network:op==READ_FW_CONFIG?fwconfig:op==READ_DHCP_CONFIG?dhcpconfig:ctl;
+ char *const wwan[]={"/bin/ubus","call","network.interface.wwan","status",NULL};
+ char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:op==READ_NETWORK?network:op==READ_FW_CONFIG?fwconfig:op==READ_DHCP_CONFIG?dhcpconfig:op==READ_WWAN?wwan:ctl;
  char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  pid_t parent=getpid(),pid=fork();
  if(!pid){
@@ -194,6 +195,32 @@ int nf_native_dhcp_policy(int guest,int64_t end){
  size_t len;int ok=capture(READ_DHCP_CONFIG,buf,65537,&len,end)&&
     nf_dhcp_policy_parse(buf,len,guest)&&before(end);
  /* UCI output is private, never log even rejected input. */
+ volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
+ free(buf);return ok;
+}
+
+/* Review-only additional modes, deliberately NOT a readiness or activation
+ * provider. Fixed logical status command; trusted expected device is never
+ * passed to command argv. No radio/PPP session proof from this observation. */
+int nf_native_mode_uplink_observe(nf_uplink mode,const char *device,int guest,int64_t end){
+ if(!device||(mode!=NF_WIRED_DHCP&&mode!=NF_WIRED_PPPOE&&mode!=NF_WISP_DHCP)||(guest!=0&&guest!=1))return 0;
+ char *buf=malloc(65537);if(!buf)return 0;
+ read_op op=mode==NF_WISP_DHCP?READ_WWAN:READ_WAN;
+ size_t len;nf_netifd_wan a,b;
+ int ok=capture(op,buf,65537,&len,end)&&nf_netifd_mode_parse(buf,len,mode,device,guest,&a)&&
+    nf_observe_mode_uplink_match(mode,device,guest,a.local,a.prefix,a.gateway,end)==1&&
+    capture(op,buf,65537,&len,end)&&nf_netifd_mode_parse(buf,len,mode,device,guest,&b)&&
+    !strcmp(a.local,b.local)&&!strcmp(a.gateway,b.gateway)&&!strcmp(a.server,b.server)&&
+    a.prefix==b.prefix&&a.lease==b.lease&&before(end);
+ volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
+ free(buf);return ok;
+}
+int nf_native_mode_network_observe(nf_uplink mode,const char *device,int guest,int64_t end){
+ if(!device||(guest!=0&&guest!=1))return 0;
+ char *buf=malloc(65537);if(!buf)return 0;
+ size_t len;int ok=capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_mode_inventory_parse(buf,len,mode,device,guest)&&
+    nf_ipv6_kernel_observe(end)==1&&nf_native_mode_uplink_observe(mode,device,guest,end)&&
+    capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_mode_inventory_parse(buf,len,mode,device,guest)&&before(end);
  volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
  free(buf);return ok;
 }

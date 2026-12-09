@@ -38,7 +38,7 @@ static int static_address(json_object *o,const char *device,const char *addr,int
  json_object *m=get(v,"mask",json_type_int);
  return m&&json_object_get_int64(m)==prefix;
 }
-int nf_network_inventory_parse(const char *data,size_t len,int guest){
+int nf_network_mode_inventory_parse(const char *data,size_t len,nf_uplink mode,const char *device,int guest){
  if(!data||!len||len>65536||memchr(data,0,len)||(guest!=0&&guest!=1))return 0;
  size_t lex=0,parsed=0;if(!lexical_keys(data,len,&lex))return 0;
  struct json_tokener *tok=json_tokener_new_ex(16);if(!tok)return 0;
@@ -49,7 +49,7 @@ int nf_network_inventory_parse(const char *data,size_t len,int guest){
     !json_object_is_type(root,json_type_object)||json_object_object_length(root)!=1||
     !tree_keys(root,0,&parsed)||parsed!=lex||!(rows=get(root,"interface",json_type_array))||
     json_object_array_length(rows)!=(size_t)(4+guest))goto done;
- const char *const names[]={"loopback","wan","lan","subscriber","guest"};
+ const char *const names[]={"loopback",mode==NF_WISP_DHCP?"wwan":"wan","lan","subscriber","guest"};
  const char *const devices[]={"lo","wan","br-lan","br-subscriber","br-guest"};
  const char *const addresses[]={"127.0.0.1",NULL,"192.168.1.1","10.77.30.1","10.77.31.1"};
  for(size_t i=0;i<json_object_array_length(rows);i++){
@@ -65,12 +65,15 @@ int nf_network_inventory_parse(const char *data,size_t len,int guest){
   if(!inactive||!empty(inactive,"ipv4-address")||!empty(inactive,"ipv6-address")||!empty(inactive,"route"))goto done;
   if(j==1){
    const char *p=json_object_to_json_string_ext(o,JSON_C_TO_STRING_PLAIN);nf_netifd_wan w;
-   if(!p||!nf_netifd_wan_parse(p,strlen(p),guest,&w))goto done;
+   if(!p||!nf_netifd_mode_parse(p,strlen(p),mode,device,guest,&w))goto done;
   }else if(!static_address(o,devices[j],addresses[j],j==0?8:24))goto done;
   mask|=1u<<j;
  }
  ok=mask==(guest?31u:15u);
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}
+int nf_network_inventory_parse(const char *data,size_t len,int guest){
+ return nf_network_mode_inventory_parse(data,len,NF_WIRED_DHCP,"wan",guest);
 }
 /* Successful fixed "uci -q show firewall" output. Require one anonymous
  * defaults section and exact explicit settings, not fallback defaults.

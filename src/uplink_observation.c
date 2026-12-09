@@ -26,7 +26,8 @@ struct bridge_layout {
 };
 struct snapshot {
  unsigned index, prefix, addresses, defaults, rules;
- struct in_addr local, gateway;
+ struct in_addr local, gateway, peer;
+ unsigned point;
  struct bridge_layout *layout;
 };
 static int64_t millis(void){
@@ -55,10 +56,10 @@ static int address(const struct nlmsghdr *h,struct snapshot *s){
    default:break;
   }
  }
- if(n||!local||!peer||other.s_addr!=s->local.s_addr||
+ if(n||!local||!peer||(s->point?(other.s_addr==s->local.s_addr||m->ifa_prefixlen!=32):other.s_addr!=s->local.s_addr)||
     (flags&(IFA_F_TENTATIVE|IFA_F_DADFAILED|IFA_F_DEPRECATED))||
     (have_cache&&(!cache.ifa_valid||!cache.ifa_prefered)))return 0;
- s->prefix=m->ifa_prefixlen;return 1;
+ s->peer=other;s->prefix=m->ifa_prefixlen;return 1;
 }
 static int route(const struct nlmsghdr *h,struct snapshot *s){
  if(h->nlmsg_len<NLMSG_LENGTH(sizeof(struct rtmsg)))return 0;
@@ -81,6 +82,7 @@ static int route(const struct nlmsghdr *h,struct snapshot *s){
  if(++s->defaults!=1||m->rtm_type!=RTN_UNICAST||m->rtm_src_len||
     (m->rtm_flags&(RTNH_F_DEAD|RTNH_F_LINKDOWN))||unsupported||
     !have_index||index!=s->index||!have_gw)return 0;
+ if(s->point&&gw.s_addr!=s->peer.s_addr)return 0;
  s->gateway=gw;return 1;
 }
 /* Only the three canonical IPv4 policy rules are supported. Reject selectors,
@@ -205,19 +207,20 @@ static int dump(unsigned type,struct snapshot *s,int64_t end){
  }
  done:close(fd);return ok;
 }
-static unsigned up_index(const char *name){
+static unsigned mode_index(const char *name,unsigned point){
  unsigned index=if_nametoindex(name);
  if(!index)return 0;
  int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
  if(fd<0)return 0;
  struct ifreq req={0};memcpy(req.ifr_name,name,strlen(name)+1);
- int ok=!ioctl(fd,SIOCGIFFLAGS,&req)&&(req.ifr_flags&IFF_UP)&&!(req.ifr_flags&(IFF_LOOPBACK|IFF_POINTOPOINT));
+ int ok=!ioctl(fd,SIOCGIFFLAGS,&req)&&(req.ifr_flags&IFF_UP)&&!(req.ifr_flags&IFF_LOOPBACK)&&!!(req.ifr_flags&IFF_POINTOPOINT)==point;
  close(fd);return ok?index:0;
 }
+static unsigned up_index(const char *name){return mode_index(name,0);}
 static int collect(const char *name,struct snapshot *s,int64_t end){
- s->index=up_index(name);
+ s->index=mode_index(name,s->point);
  return s->index&&dump(RTM_GETADDR,s,end)&&dump(RTM_GETROUTE,s,end)&&dump(RTM_GETRULE,s,end)&&
-        s->addresses==1&&s->defaults==1&&s->rules==7&&up_index(name)==s->index;
+        s->addresses==1&&s->defaults==1&&s->rules==7&&mode_index(name,s->point)==s->index;
 }
 nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest){
  if(!name||!name[0]||strnlen(name,IFNAMSIZ)>=IFNAMSIZ||(guest!=0&&guest!=1))return NF_UPLINK_IPV4_INVALID;
@@ -245,9 +248,10 @@ static int guest_absent(void){
  errno=0;
  return !if_nametoindex("br-guest")&&(errno==ENODEV||errno==ENXIO);
 }
-static int collect_wired(int guest,struct snapshot s[4],int64_t end){
+static int collect_uplink(const char *device,unsigned point,int guest,struct snapshot s[4],int64_t end){
  char local[INET_ADDRSTRLEN],gateway[INET_ADDRSTRLEN];
- if(!collect("wan",&s[0],end)||
+ s[0].point=point;
+ if(!collect(device,&s[0],end)||
     !inet_ntop(AF_INET,&s[0].local,local,sizeof local)||
     !inet_ntop(AF_INET,&s[0].gateway,gateway,sizeof gateway)||
     nf_config_check_uplink_ipv4(local,(int)s[0].prefix,gateway,guest)!=NF_UPLINK_IPV4_CLEAR||
@@ -260,15 +264,15 @@ static int collect_wired(int guest,struct snapshot s[4],int64_t end){
   for(unsigned j=0;j<i;j++)if(s[i].index==s[j].index)return 0;
  return 1;
 }
-static int wired_match(int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms){
+static int topology_match(const char *device,unsigned point,int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms){
  if(guest!=0&&guest!=1)return 0;
  int64_t start=millis();if(start<0||end_ms<=start)return 0;
  if(end_ms-start>1500)end_ms=start+1500;
  struct snapshot a[4]={{0}},b[4]={{0}};
- if(!collect_wired(guest,a,end_ms)||!collect_wired(guest,b,end_ms))return 0;
+ if(!collect_uplink(device,point,guest,a,end_ms)||!collect_uplink(device,point,guest,b,end_ms))return 0;
  for(unsigned i=0;i<3u+(unsigned)guest;i++)
   if(a[i].index!=b[i].index||a[i].prefix!=b[i].prefix||
-     a[i].local.s_addr!=b[i].local.s_addr||a[i].gateway.s_addr!=b[i].gateway.s_addr)return 0;
+     a[i].local.s_addr!=b[i].local.s_addr||a[i].gateway.s_addr!=b[i].gateway.s_addr||a[i].peer.s_addr!=b[i].peer.s_addr)return 0;
  if(local){
   struct in_addr l,g;
   if(!gateway||inet_pton(AF_INET,local,&l)!=1||inet_pton(AF_INET,gateway,&g)!=1||
@@ -278,11 +282,11 @@ static int wired_match(int guest,const char *local,unsigned prefix,const char *g
  return finish>=start&&finish<end_ms;
 }
 int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms){
- return wired_match(guest,NULL,0,NULL,end_ms);
+ return topology_match("wan",0,guest,NULL,0,NULL,end_ms);
 }
 int nf_observe_wired_dhcp_match(int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms){
  if(!local||!gateway||prefix<1||prefix>32)return 0;
- return wired_match(guest,local,prefix,gateway,end_ms);
+ return topology_match("wan",0,guest,local,prefix,gateway,end_ms);
 }
 
 static int add_expected(struct bridge_layout *l,const char *name,unsigned master,unsigned bridge){
@@ -321,4 +325,15 @@ int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigne
   if(a.links[i].index!=b.links[i].index||a.links[i].master!=b.links[i].master)return 0;
  int64_t finish=millis();
  return finish>=start&&finish<end_ms;
+}
+
+/* Trusted station name only; not a request value or wireless provenance. */
+int nf_observe_mode_uplink_match(nf_uplink mode,const char *device,int guest,const char *local,unsigned prefix,const char *gateway,int64_t end){
+ if(!device||!device[0]||strnlen(device,IFNAMSIZ)>=IFNAMSIZ||!local||!gateway||prefix<1||prefix>32)return 0;
+ if(mode==NF_WIRED_DHCP)return !strcmp(device,"wan")&&nf_observe_wired_dhcp_match(guest,local,prefix,gateway,end);
+ if(mode==NF_WIRED_PPPOE)return !strcmp(device,"pppoe-wan")&&prefix==32&&topology_match(device,1,guest,local,prefix,gateway,end);
+ if(mode!=NF_WISP_DHCP||!strcmp(device,"wan")||!strcmp(device,"lo")||
+    !strcmp(device,"pppoe-wan")||!strncmp(device,"br-",3)||
+    !strcmp(device,"lan1")||!strcmp(device,"lan2")||!strcmp(device,"lan3")||!strcmp(device,"lan4"))return 0;
+ return topology_match(device,0,guest,local,prefix,gateway,end);
 }

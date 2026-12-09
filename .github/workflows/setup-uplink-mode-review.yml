@@ -1,0 +1,27 @@
+name: NetFlow uplink mode review
+on:
+  push:
+    branches: [setup-uplink-mode-review]
+permissions:
+  contents: read
+jobs:
+  modes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev
+      - name: Verify new mode contracts and combined review linkage
+        run: |
+          set -euo pipefail
+          flags=(-std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review)
+          policy=(qa-review/network_policy_review.c qa-review/netifd_wan_review.c src/netconfig.c)
+          cc "${flags[@]}" tests/test_uplink_mode_review.c "${policy[@]}" -ljson-c -o "$RUNNER_TEMP/mode"
+          "$RUNNER_TEMP/mode"
+          cc "${flags[@]}" -shared -fPIC src/uplink_observation.c src/netconfig.c -o "$RUNNER_TEMP/uplink.so"
+          sudo unshare --net -- python3 tests/native-openwrt/uplink_mode_review.py "$RUNNER_TEMP/uplink.so"
+          cc "${flags[@]}" -DNF_NATIVE_COORDINATOR_REVIEW -DNF_TOPOLOGY_EXEC_REVIEW -DNF_NATIVE_READBACK_REVIEW -shared -fPIC -Wl,--no-undefined qa-review/native_coordinator_review.c qa-review/topology_service_exec.c src/config_journal.c "${policy[@]}" qa-review/native_readback_review.c qa-review/nft_guard_review.c qa-review/fw4_policy_review.c qa-review/service_inventory_review.c qa-review/web_service_review.c qa-review/web_listener_observe.c qa-review/dhcp_identity.c qa-review/nds_absence_review.c src/uplink_observation.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c qa-review/nds_config_review.c qa-review/dhcp_dns_observe.c -ljson-c -o "$RUNNER_TEMP/coordinator.so"
+          echo 'PASS: combined coordinator links with separate uplink mode evidence'
