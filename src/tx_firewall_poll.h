@@ -10,7 +10,7 @@
 static inline int nf_tx_firewall_poll(int j,int l,int pending,int64_t (*clock_s)(void),
  nf_reload_fn close_guard,nf_reload_fn reload,void *ctx){
  if(pending<0||pending>1||!clock_s||!close_guard||!reload)return -1;
- if(pending&&(!close_guard(ctx)||!nf_live_firewall_recovery_scope(j)))return -1;
- return nf_live_poll(j,l,clock_s(),reload,ctx);
+ if(pending&&!close_guard(ctx))return -1;
+ return nf_live_firewall_poll(j,l,clock_s(),reload,ctx);
 }
 #endif

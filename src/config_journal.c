@@ -357,6 +357,41 @@ int nf_live_next_matches(int journal,int active){
  return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
         change_scope(journal,active,"next.","",&mask)&&mask==0;
 }
+/* Installed firewall-only recovery: exact snapshot binding and no writes
+ * to the four unrelated configuration files. Caller holds the writer lock
+ * and has established the existing firewall forwarding guard. An unrelated
+ * writer/drift is not authorization to overwrite its data. */
+static int firewall_recovery_bound(int d,int l){
+ unsigned scope;
+ return live_distinct(d,l)&&nf_live_pending_scope(d,&scope)&&
+        !(scope&~(unsigned)NF_CHANGE_FIREWALL)&&
+        (nf_live_prior_matches(d,l)||nf_live_next_matches(d,l));
+}
+int nf_live_firewall_recover(int d,int l,nf_reload_fn reload,void *ctx){
+ if(!live_distinct(d,l)||!reload)return 0;
+ int64_t deadline;int rc=live_pending(d,&deadline);
+ if(rc==0)return 1;
+ if(rc!=1||!firewall_recovery_bound(d,l))return 0;
+ if(!nf_live_prior_matches(d,l)){
+  char *buf=malloc(LIMIT+1);if(!buf)return 0;
+  int ok=transfer(d,"prior.firewall",l,"firewall",buf);
+  volatile char *wipe=buf;for(size_t i=0;i<LIMIT+1;i++)wipe[i]=0;
+  free(buf);if(!ok)return 0;
+ }
+ /* Retry directory durability even if a previous attempt already restored
+  * the prior file but failed to sync or reload. Keep the pending marker on
+  * any drift, reload failure or receipt failure. */
+ return !fsync(l)&&nf_live_prior_matches(d,l)&&reload(ctx)&&
+        nf_live_prior_matches(d,l)&&live_finish(d,0);
+}
+int nf_live_firewall_poll(int d,int l,int64_t now,nf_reload_fn reload,void *ctx){
+ if(!live_distinct(d,l)||!reload)return -1;
+ int64_t deadline;int rc=live_pending(d,&deadline);
+ if(rc<=0)return rc;
+ if(!firewall_recovery_bound(d,l))return -1;
+ if(now>=0&&now<deadline)return 0;
+ return nf_live_firewall_recover(d,l,reload,ctx)?1:-1;
+}
 /* Explicit owned confirmation with independent guarded recovery. Unlike
  * legacy entry points, reject a mismatched owner before invoking recovery.
  * All callbacks and file reads run under the caller's exclusive lock. */

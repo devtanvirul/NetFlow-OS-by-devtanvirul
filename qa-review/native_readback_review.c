@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/memfd.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,7 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  int64_t start=ms();if(start<0||end<=start)return 0;
  if(end-start>2000)end=start+2000;
  for(int i=0;i<3;i++)if(fcntl(i,F_GETFD)<0)return 0;
- int fd=(int)syscall(SYS_memfd_create,"nf-readback",1u);
+ int fd=(int)syscall(SYS_memfd_create,"nf-readback",MFD_CLOEXEC|MFD_ALLOW_SEALING);
  int null=open("/dev/null",O_RDWR|O_CLOEXEC);
  if(fd<0||null<0){if(fd>=0)close(fd);if(null>=0)close(null);return 0;}
  char *const nft[]={"/usr/sbin/nft","-j","list","ruleset",NULL};
@@ -87,7 +88,13 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
   while(waitpid(pid,NULL,0)<0&&errno==EINTR){}
  }
  struct stat st;
- if(ok&&before(end)&&!fstat(fd,&st)&&st.st_size>=0&&(uint64_t)st.st_size<cap){
+ /* A successful child exit cannot prove a bounded output was complete.
+  * Reject saturation, and seal the capture before inspection so remaining
+  * writable descriptors cannot mutate the observed byte stream. This is
+  * not a proof that no descendant contributed before sealing. */
+ if(ok&&before(end)&&
+    !fcntl(fd,F_ADD_SEALS,F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL)&&
+    !fstat(fd,&st)&&st.st_size>=0&&(uint64_t)st.st_size<cap-1){
   size_t n=(size_t)st.st_size;
   if(pread(fd,out,n,0)==(ssize_t)n&&!memchr(out,0,n)&&before(end))*len=n;
   else ok=0;

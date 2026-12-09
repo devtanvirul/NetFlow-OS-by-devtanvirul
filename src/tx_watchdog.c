@@ -224,8 +224,8 @@ int main(int argc,char **argv){
     * READY until startup recovery succeeds. Unlock between attempts. */
    int rc;
    int p=pending(j);
-   if(!ready)rc=run_fixed("close")&&p>=0&&(!p||nf_live_firewall_recovery_scope(j))&&
-      nf_live_recover(j,l,reload,NULL)&&reconcile_receipt(state,j)&&run_fixed("check")&&run_fixed("open")?0:-1;
+   if(!ready)rc=run_fixed("close")&&p>=0&&
+      nf_live_firewall_recover(j,l,reload,NULL)&&reconcile_receipt(state,j)&&run_fixed("check")&&run_fixed("open")?0:-1;
    else {
     rc=nf_tx_firewall_poll(j,l,p,now,close_guard,reload,NULL);
     if(rc<0)(void)run_fixed("close");

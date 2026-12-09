@@ -26,7 +26,11 @@ int main(int argc,char **argv){
     puts("{\"dnsmasq\":{\"instances\":{\"a\":{\"running\":true,\"pid\":42}}}}");return 0;
    }
    assert(!strcmp(argv[4],"{\"name\":\"opennds\"}"));
-   puts("{}");return 1;
+   /* Valid empty JSON plus whitespace, exactly the capture file limit.
+    * Successful child status must not make saturated output authoritative. */
+   assert(fwrite("{}",1,2,stdout)==2);
+   for(unsigned i=2;i<65536;i++)assert(putchar(' ')!=EOF);
+   assert(!fflush(stdout));return 0;
   }
   assert(!strcmp(argv[0],"/usr/libexec/netflow-candidate/reconcile-nds")&&argc==2&&!strcmp(argv[1],"--nds-ready"));
   struct timespec pause={0,300000000};
@@ -43,6 +47,6 @@ int main(int argc,char **argv){
  assert(nf_native_nds_control_ready(ms()+1500));
  assert(!nf_native_nds_control_ready(ms()+50));
  close(99);
- puts("PASS: fixed read-only argv, isolated environment/FDs, native parser routing, unsuccessful command and deadline rejection");
+ puts("PASS: fixed read-only argv, isolated environment/FDs, native parser routing, saturated capture and deadline rejection");
  return 0;
 }
