@@ -99,6 +99,18 @@ def client(stack,index,name,active,addr):
         ip("addr","add","198.51.100.1/24","dev",port)
     ip("link","set",port,"up")
     return ns,cip
+def failure_evidence(root,name,ns):
+    # These files/commands contain only synthetic lab traffic and state.
+    for path in (root/"dnsmasq.log",root/(name+".trace"),root/(name+".capture-error")):
+        if path.exists():
+            print("LAB DIAGNOSTIC "+path.name+"\n"+path.read_text(errors="replace")[-16000:],flush=True)
+    for argv in ((IP,"-br","link","show"),(IP,"-br","addr","show"),
+                 ("bridge","link","show"),("ss","-lnup"),
+                 (*ns,IP,"-br","link","show"),(*ns,IP,"-br","addr","show")):
+        try:
+            print("LAB DIAGNOSTIC "+str(argv)+"\n"+run(*argv).decode(errors="replace")[-12000:],flush=True)
+        except (subprocess.SubprocessError,OSError) as exc:
+            print("LAB DIAGNOSTIC unavailable: "+str(exc),flush=True)
 def case(renderer,guest):
     pools=plan(renderer,guest)
     with tempfile.TemporaryDirectory(prefix="nf-downstream-") as tmp, ExitStack() as stack:
@@ -111,23 +123,41 @@ def case(renderer,guest):
             clients[name]=client(stack,i,name,name in pools,pools[name][0] if name in pools else None)
         args=[shutil.which("dnsmasq"),"--no-daemon","--conf-file=/dev/null",
               "--no-resolv","--no-hosts","--bind-interfaces","--except-interface=lo",
-              "--user=root","--dhcp-authoritative","--address=/nf-readiness.test/192.0.2.42",
+              "--user=root","--dhcp-authoritative","--log-dhcp","--address=/nf-readiness.test/192.0.2.42",
               f"--dhcp-leasefile={root/'leases'}",f"--pid-file={root/'pid'}"]
         for name,(addr,low,high,lease) in pools.items():
             args += [f"--interface=br-{name}",f"--dhcp-range=set:{name},{low},{high},255.255.255.0,{lease}",
                      f"--dhcp-option=tag:{name},3,{addr}",f"--dhcp-option=tag:{name},6,{addr}"]
-        daemon=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        daemon_log=stack.enter_context((root/"dnsmasq.log").open("wb"))
+        daemon=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=daemon_log)
         stack.callback(stop,daemon)
-        stack.callback(daemon.stderr.close)
         time.sleep(.4)
         if daemon.poll() is not None:
-            raise RuntimeError("fixture dnsmasq failed: "+daemon.stderr.read().decode(errors="replace"))
+            raise RuntimeError("fixture dnsmasq failed: "+(root/"dnsmasq.log").read_text(errors="replace"))
         for name,(ns,cip) in clients.items():
             marker=root/(name+".bound")
             env=dict(os.environ,NF_MARKER=str(marker))
-            p=subprocess.run([*ns,shutil.which("udhcpc"),"-i","nf-client","-s",str(hook),
-                              "-f","-q","-n","-t","3","-T","1"],env=env,timeout=12,
-                             capture_output=True)
+            # Bounded packet trace confined to this isolated namespace. Do
+            # not change DHCP retry count, timing or acceptance assertions.
+            with (root/(name+".trace")).open("wb") as trace, (root/(name+".capture-error")).open("wb") as err:
+                capture=subprocess.Popen([shutil.which("tcpdump"),"-i","any","-nn","-e","-l","-c","30",
+                    "udp and (port 67 or port 68)"],stdout=trace,stderr=err)
+                try:
+                    for _ in range(50):
+                        if capture.poll() is not None:
+                            raise RuntimeError("lab packet capture failed")
+                        if "listening on" in (root/(name+".capture-error")).read_text(errors="replace"):
+                            break
+                        time.sleep(.02)
+                    else:
+                        raise RuntimeError("lab packet capture not ready")
+                    p=subprocess.run([*ns,shutil.which("udhcpc"),"-i","nf-client","-s",str(hook),
+                                      "-f","-q","-n","-t","3","-T","1"],env=env,timeout=12,
+                                     capture_output=True)
+                finally:
+                    stop(capture)
+            if (name in pools and (p.returncode!=0 or not marker.is_file())) or (name not in pools and (p.returncode!=1 or marker.exists())):
+                failure_evidence(root,name,ns)
             if name not in pools:
                 assert p.returncode==1 and not marker.exists(), (name,p.returncode)
                 print("PASS: no DHCP lease on "+name+" (guest="+str(guest)+")",flush=True)
@@ -154,7 +184,7 @@ def main():
         raise SystemExit("CI only: separate empty network namespace required")
     assert {x["ifname"] for x in json.loads(ip("-j","link","show"))}=={"lo"}
     assert not json.loads(ip("-j","-4","route","show","table","main"))
-    assert all(shutil.which(x) for x in ("dnsmasq","udhcpc","dig"))
+    assert all(shutil.which(x) for x in ("dnsmasq","udhcpc","dig","tcpdump"))
     renderer=str(Path(sys.argv[1]).resolve())
     case(renderer,0)
     case(renderer,1)
