@@ -1,3 +1,12 @@
+## Runtime guard encoding correction — 2026-12-09
+
+- Exact b133a23fe15b6bec87245c801c5d68055cb298fa run 48291368613/job 148259398744 FAILURE: both host test binaries compiled, initial real isolated guard positive assertion failed; staged compile skipped. No new verified runtime guard milestone. Prior b51858319f24151b9ca3714d5cc84e3d993659ad run 48290740990 remains successful.
+- Corrective work: accept narrowly equivalent single-invalid conntrack membership encodings without changing interface/order/drop rules; add separate actual L2/L3 parser checks, synthetic-only diagnostic output on positive rejection and explicit inverted/extra/wrong conntrack state negative controls. Evidence for hypothesis: upstream firewalld uses ct state membership for invalid (https://github.com/firewalld/firewalld/blob/main/src/firewall/core/nftables.py); exact runner rejection cause not yet proven because initial test did not print individual guard samples.
+- One affected combined CI pending, including actual isolated runtime sink and staged host compile. Security checks not disabled. No new PPPoE/WISP activation, no firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+- Next verify exact corrected CI before new integration; if positive still rejects inspect the synthetic sample, not weaken policy. Full native setup, dynamic customer chain integrity, stock encoding/latency, actual offload, IPv6, private QA retention, isolated build approval, warm boot and spare hardware remain blockers. Avoid repetitive host-only work.
+
+---
+
 ## Runtime L2/L3 guard readback integration batch — 2026-12-09
 
 - Previous exact b51858319f24151b9ca3714d5cc84e3d993659ad run 48290740990/job 148257242682 terminal SUCCESS: real runtime sink accepts exact fw4 prefix with bounded heartbeat and rejects excessive timeout, wrong interface and preceding accept; staged runtime/diagnostic host compile.

@@ -217,6 +217,25 @@ static int runtime_forward_rule(json_object *o,unsigned i,const char *wan){
   "[" M("iifname","==","br-subscriber") "," M("oifname","==","pppoe-wan") "," JUMP("upload") "]",
   "[" M("iifname","==","pppoe-wan") "," M("oifname","==","br-subscriber") "," CT("in","{\"set\":[\"established\",\"related\"]}") "," JUMP("download") "]"};
  if(i>=6)return 0;
+ /* nft conntrack bitmask output can use membership, even for one
+  * state. Accept only exact invalid state with the same interface and
+  * terminal drop, not new/related/other masks or inverted matches. */
+ if(i<2){
+  const char *const a[]={
+   "[" M("iifname","==","br-subscriber") "," CT("in","\"invalid\"") "," DROP "]",
+   "[" M("iifname","==","br-subscriber") "," CT("in","{\"set\":[\"invalid\"]}") "," DROP "]",
+   "[" M("iifname","==","br-subscriber") "," CT("in","[\"invalid\"]") "," DROP "]",
+   "[" M("iifname","==","br-subscriber") "," CT("==","{\"set\":[\"invalid\"]}") "," DROP "]",
+   "[" M("iifname","==","br-subscriber") "," CT("==","[\"invalid\"]") "," DROP "]"};
+  const char *const b[]={
+   "[" M("oifname","==","br-subscriber") "," CT("in","\"invalid\"") "," DROP "]",
+   "[" M("oifname","==","br-subscriber") "," CT("in","{\"set\":[\"invalid\"]}") "," DROP "]",
+   "[" M("oifname","==","br-subscriber") "," CT("in","[\"invalid\"]") "," DROP "]",
+   "[" M("oifname","==","br-subscriber") "," CT("==","{\"set\":[\"invalid\"]}") "," DROP "]",
+   "[" M("oifname","==","br-subscriber") "," CT("==","[\"invalid\"]") "," DROP "]"};
+  const char *const *v=i?b:a;
+  for(unsigned k=0;k<5;k++)if(same_expr(o,v[k]))return 1;
+ }
  if(i==3){
   /* nft versions may print a bitmask state match as == or in, and
    * an anonymous set as a set object or array. Require the exact

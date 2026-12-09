@@ -1,5 +1,6 @@
 """Actual fw4 runtime parser and actual grant sink in fresh namespace."""
 import ctypes
+import copy
 import json
 import os
 import sys
@@ -24,6 +25,29 @@ for chain in ('input','forward'):
     batch+='\nchain '+chain+' { type filter hook '+chain+' priority 0; policy drop;\n'+(root/('chain-pre/'+chain+'/90-netflow.nft')).read_text()+'\n}\n'
 run('nft','-f','-',input=(batch+'}\n').encode())
 run(sys.argv[2],'layout')
+# Diagnose the actual encoding separately, before the combined sink.
+# Output only synthetic fixture rules, never an installed router dump.
+g=lib.nf_runtime_guard_policy_parse
+g.argtypes=[ctypes.c_char_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_char_p]
+g.restype=ctypes.c_int
+def guard_check(obj,l2):
+    raw=json.dumps(obj).encode()
+    return g(raw,len(raw),l2,b'wan')
+l2=json.loads(run('nft','-j','list','table','bridge','nf_l2'))
+l3=json.loads(run('nft','-j','list','chain','inet','nf_guard','forward'))
+for obj,kind in ((l2,1),(l3,0)):
+    if not guard_check(obj,kind):
+        print('Synthetic rejected guard:',kind,json.dumps(obj),flush=True)
+        raise AssertionError('native guard positive sample rejected')
+# Keep exact state semantics: only invalid, only expected two return states.
+for idx in (0,1,3):
+    for op,value in (('!=','invalid'),('in',{'set':['invalid','new']}),('in','new')):
+        bad=copy.deepcopy(l3)
+        rule=[row['rule'] for row in bad['nftables'] if 'rule' in row][idx]
+        ct=next(e['match'] for e in rule['expr'] if 'match' in e and 'ct' in e['match']['left'])
+        ct['op']=op;ct['right']=value
+        assert not guard_check(bad,0)
+print('PASS: actual guard encoding and exact conntrack state negative controls',flush=True)
 run(sys.argv[2],'allow')
 obj=read()
 assert check(lib.nf_fw4_runtime_policy_parse,obj) and not check(lib.nf_fw4_policy_parse,obj)
