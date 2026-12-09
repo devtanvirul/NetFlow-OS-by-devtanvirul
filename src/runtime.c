@@ -7,6 +7,9 @@
 #include "traffic_cache.h"
 #include "nds_adapter.h"
 #include "runtime_tx_gate.h"
+#ifdef NF_RUNTIME_FW4_READBACK
+#include "fw4_policy_review.h"
+#endif
 #include <json-c/json.h>
 #include <arpa/inet.h>
 #include <sys/file.h>
@@ -71,7 +74,13 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
  int capture=(int)syscall(SYS_memfd_create,"nf-runtime",MFD_CLOEXEC|MFD_ALLOW_SEALING);
  int null=open("/dev/null",O_RDWR|O_CLOEXEC);
  if(capture<0||null<0){if(capture>=0)close(capture);if(null>=0)close(null);return 0;}
- char *const apply[]={NF_NFT_PATH,"-f","-",NULL};char *const counters[]={NF_NFT_PATH,"-j","list","counters","table","inet","nf_guard",NULL};char *const neighbors[]={NF_IP_PATH,"-j","-4","neigh","show","dev","br-subscriber",NULL};char *const gate[]={NF_NFT_PATH,"-j","list","set","inet","fw4","nf_alive",NULL};char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
+ char *const apply[]={NF_NFT_PATH,"-f","-",NULL};char *const counters[]={NF_NFT_PATH,"-j","list","counters","table","inet","nf_guard",NULL};char *const neighbors[]={NF_IP_PATH,"-j","-4","neigh","show","dev","br-subscriber",NULL};
+#ifdef NF_RUNTIME_FW4_READBACK
+ char *const gate[]={NF_NFT_PATH,"-j","list","table","inet","fw4",NULL};
+#else
+ char *const gate[]={NF_NFT_PATH,"-j","list","set","inet","fw4","nf_alive",NULL};
+#endif
+ char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
  if(start<0||start>INT64_MAX-budget){close(null);close(capture);return 0;}
  int64_t deadline=start+budget;pid_t parent=getpid(),pid=fork();
@@ -128,6 +137,13 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
  close(capture);return ok;
 }
 static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg(which,batch,out,cap,NULL);}
+#ifdef NF_RUNTIME_FW4_READBACK
+/* Capture only fw4, not per-customer counter/rule inventory. Use the
+ * existing bounded executor and reuse the caller's buffer. */
+static int runtime_fw4_ok(char *buf){
+ return execute(GATE,NULL,buf,262145)&&nf_fw4_runtime_policy_parse(buf,strlen(buf));
+}
+#endif
 static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}
 static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\nadd table inet nf_boot\nadd chain inet nf_boot input { type filter hook input priority -10; policy accept; }\nadd chain inet nf_boot forward { type filter hook forward priority -10; policy accept; }\nadd rule inet nf_boot input iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward oifname \"br-subscriber\" drop\ndestroy table bridge nf_boot_l2\nadd table bridge nf_boot_l2\nadd chain bridge nf_boot_l2 forward { type filter hook forward priority -10; policy accept; }\nadd rule bridge nf_boot_l2 forward meta ibrname \"br-subscriber\" drop\nadd rule bridge nf_boot_l2 forward meta obrname \"br-subscriber\" drop\n");}
 static int unguard(void){return batch_text("destroy table inet nf_boot\ndestroy table bridge nf_boot_l2\n");}
@@ -156,7 +172,12 @@ static int neighbors(service *c,int64_t now){if(!execute(NEIGHBORS,NULL,c->json,
  for(size_t i=0;i<json_object_array_length(a);i++){json_object *o=json_object_array_get_idx(a,i),*dst,*ll,*state;if(!json_object_object_get_ex(o,"state",&state)||!json_object_is_type(state,json_type_array)||json_object_array_length(state)!=1)continue;json_object *v=json_object_array_get_idx(state,0);if(!json_object_is_type(v,json_type_string)||strcmp(json_object_get_string(v),"REACHABLE"))continue;if(!json_object_object_get_ex(o,"dst",&dst)||!json_object_object_get_ex(o,"lladdr",&ll)||!json_object_is_type(dst,json_type_string)||!json_object_is_type(ll,json_type_string))goto done;const char *ip=json_object_get_string(dst),*m=json_object_get_string(ll);struct in_addr addr;if(strlen(ip)>15||inet_pton(AF_INET,ip,&addr)!=1||!nf_mac_normalize(m,c->mac[c->no]))goto done;strcpy(c->obs[c->no].ip,ip);c->obs[c->no].observed_at=now;c->no++;}ok=1;done:if(a)json_object_put(a);json_tokener_free(t);return ok;}
 static int resolve(const char *ip,char mac[18],void *ctx){service *c=ctx;for(size_t i=0;i<c->no;i++)if(!strcmp(c->obs[i].ip,ip)){/* Revalidate against kernel before granting. */char actual[18];int rc=nf_kernel_resolve(ip,actual,NULL);if(rc!=1)return rc;if(strcmp(actual,c->mac[i]))return 0;memcpy(mac,actual,18);return 1;}return 0;}
 static int sink(FILE *f,void *ctx){service *c=ctx;int64_t now=mono(NULL);char out[128];/* Conservative lease budget: render deducts 10 seconds; apply <=2s. */if(now<c->tick_start||now-c->tick_start>7000)return 0;
- if(NF_FW4_GATE){if(fseek(f,0,SEEK_END)||fputs("flush set inet fw4 nf_alive\nadd element inet fw4 nf_alive { \"br-subscriber\" timeout 12s }\n",f)<0)return 0;}
+ if(NF_FW4_GATE){
+#ifdef NF_RUNTIME_FW4_READBACK
+  if(!runtime_fw4_ok(c->json))return 0;
+  now=mono(NULL);if(now<c->tick_start||now-c->tick_start>7000)return 0;
+#endif
+  if(fseek(f,0,SEEK_END)||fputs("flush set inet fw4 nf_alive\nadd element inet fw4 nf_alive { \"br-subscriber\" timeout 12s }\n",f)<0)return 0;}
  return execute(APPLY,f,out,sizeof out);}
 static int failure(const char *stage){fprintf(stderr,"netflow: %s failed; deny guard required\n",stage);return 0;}
 static int nds_bound(const nf_binding *b,size_t n,void *ctx){
@@ -182,7 +203,13 @@ static int clear(void *ctx){service *c=ctx;c->guarded=1;return guard(NULL);}
 static int tick_policy(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_t now=time(NULL);nf_installed current[MAX_CUSTOMERS];size_t n=0;if(c->tick_start<0||!read_inventory(c->db,current,&n)||n!=c->n)return 0;for(size_t i=0;i<n;i++)if(current[i].id!=c->inv[i].id||current[i].down_kbps!=c->inv[i].down_kbps||current[i].up_kbps!=c->inv[i].up_kbps)return 0;
  if(!neighbors(c,now))return 0;
  if(!nf_policy_tick_bound(c->db,c->inv,c->n,c->obs,c->no,NF_GATEWAY,24,now,10,resolve,c,sink,c,nds_bound))return failure("policy reconciliation");
- if(c->guarded){if(!unguard())return 0;c->guarded=0;}
+ if(c->guarded){
+#ifdef NF_RUNTIME_FW4_READBACK
+  if(NF_FW4_GATE&&!runtime_fw4_ok(c->json))return 0;
+#endif
+  if(!unguard())return 0;
+  c->guarded=0;
+ }
  /* Policy heartbeat is always refreshed first; accounting cadence never changes it. */
  if(!nf_accounting_read(c->db,&c->cadence))return 0;
  int64_t ms=mono(NULL);if(ms<c->last_collection_ms)return 0;
@@ -218,7 +245,14 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  int dir=open(NF_STATE_DIR,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);struct stat st;if(dir<0||fstat(dir,&st)||st.st_uid||st.st_mode&077)return 1;int lock=openat(dir,"runtime.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);if(lock<0||fstat(lock,&st)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077||flock(lock,LOCK_EX|LOCK_NB))return 1;
  if(!guard(NULL))return 1;
  /* A missing fw4 gate must not permit any startup or counter reset. */
- if(NF_FW4_GATE){char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;}
+ if(NF_FW4_GATE){
+#ifdef NF_RUNTIME_FW4_READBACK
+  char *gate=malloc(262145);int checked=gate&&runtime_fw4_ok(gate);free(gate);
+  if(!checked)return 1;
+#else
+  char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;
+#endif
+ }
  if(fstatat(dir,"netflow.sqlite",&st,AT_SYMLINK_NOFOLLOW)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077)return 1;
  /* Wait without consuming procd respawn budget while the cooperating
   * watcher is busy or not ready. No layout/counter/DB reset while waiting.

@@ -49,7 +49,7 @@ static const char *const forward[]={
  "[" M("iifname","==","br-subscriber") "," M("iifname","!=","@nf_alive") "," DROP "]",
  "[" M("oifname","==","br-subscriber") "," M("oifname","!=","@nf_alive") "," DROP "]"
 };
-static int heartbeat(json_object *o){
+static int heartbeat(json_object *o,int runtime){
  const char *const names[]={"family","table","name","handle","type","flags","elem"};
  json_object *flags=NULL,*elem=NULL,*flag=NULL;
  if(!allowed(o,names,7)||!eq(o,"type","ifname")||
@@ -58,10 +58,22 @@ static int heartbeat(json_object *o){
  flag=json_object_array_get_idx(flags,0);
  if(!json_object_is_type(flag,json_type_string)||strcmp(json_object_get_string(flag),"timeout")||
     json_object_get_string_len(flag)!=7)return 0;
- return !json_object_object_get_ex(o,"elem",&elem)||
-  (json_object_is_type(elem,json_type_array)&&json_object_array_length(elem)==0);
+ if(!json_object_object_get_ex(o,"elem",&elem))return 1;
+ if(!json_object_is_type(elem,json_type_array))return 0;
+ size_t n=json_object_array_length(elem);
+ if(!n)return 1;
+ if(!runtime||n!=1)return 0;
+ json_object *entry=json_object_array_get_idx(elem,0),*e=NULL,*timeout=NULL,*expires=NULL;
+ if(!json_object_is_type(entry,json_type_object)||json_object_object_length(entry)!=1||
+    !json_object_object_get_ex(entry,"elem",&e)||!json_object_is_type(e,json_type_object))return 0;
+ const char *const fields[]={"val","timeout","expires"};
+ if(!allowed(e,fields,3)||!eq(e,"val","br-subscriber")||
+    !json_object_object_get_ex(e,"timeout",&timeout)||!json_object_is_type(timeout,json_type_int)||
+    !json_object_object_get_ex(e,"expires",&expires)||!json_object_is_type(expires,json_type_int))return 0;
+ int64_t t=json_object_get_int64(timeout),x=json_object_get_int64(expires);
+ return t>0&&t<=12&&x>=0&&x<=t;
 }
-int nf_fw4_policy_parse(const char *text,size_t len){
+static int fw4_parse(const char *text,size_t len,int runtime){
  if(!text||!len||len>262144||memchr(text,0,len))return 0;
  size_t lex=0,parsed=0;
  if(!lexical_keys(text,len,&lex))return 0;
@@ -88,7 +100,7 @@ int nf_fw4_policy_parse(const char *text,size_t len){
    }
    if(!eq(o,"family","inet")||!eq(o,"table","fw4"))continue;
    if(eq(o,"name","nf_alive")){
-    if(strcmp(kind,"set")||set++||!heartbeat(o))goto done;
+    if(strcmp(kind,"set")||set++||!heartbeat(o,runtime))goto done;
     continue;
    }
    if(!strcmp(kind,"chain")){
@@ -113,6 +125,11 @@ int nf_fw4_policy_parse(const char *text,size_t len){
  ok=meta==1&&table==1&&set==1&&chains==3&&ni==8&&nf==sizeof forward/sizeof forward[0];
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }
+
+int nf_fw4_policy_parse(const char *text,size_t len){return fw4_parse(text,len,0);}
+/* Runtime uses a bounded inet fw4 table snapshot, not a full ruleset.
+ * Only the single short-lived expected heartbeat is allowed. */
+int nf_fw4_runtime_policy_parse(const char *text,size_t len){return fw4_parse(text,len,1);}
 
 /* Fixed installed transaction guard (not the all-topology guard).
  * Counters vary at runtime; exact rule expressions and chain metadata do not. */

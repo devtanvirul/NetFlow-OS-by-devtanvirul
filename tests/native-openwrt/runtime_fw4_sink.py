@@ -1,0 +1,42 @@
+"""Actual fw4 runtime parser and actual grant sink in fresh namespace."""
+import ctypes
+import json
+import os
+import sys
+import subprocess
+from pathlib import Path
+assert os.geteuid()==0 and os.stat('/proc/self/ns/net').st_ino!=os.stat('/proc/1/ns/net').st_ino
+def run(*args,**kw):
+    return subprocess.check_output(args,timeout=12,**kw)
+assert {x['ifname'] for x in json.loads(run('ip','-j','link','show'))}=={'lo'}
+assert not json.loads(run('nft','-j','list','ruleset'))['nftables'][1:]
+lib=ctypes.CDLL(sys.argv[1])
+for f in (lib.nf_fw4_policy_parse,lib.nf_fw4_runtime_policy_parse):
+    f.argtypes=[ctypes.c_char_p,ctypes.c_size_t];f.restype=ctypes.c_int
+def check(f,obj):
+    raw=json.dumps(obj).encode()
+    return f(raw,len(raw))
+def read():
+    return json.loads(run('nft','-j','list','table','inet','fw4'))
+root=Path('integration/openwrt/fw4')
+batch='table inet fw4 {\n'+(root/'table-pre/90-netflow.nft').read_text()
+for chain in ('input','forward'):
+    batch+='\nchain '+chain+' { type filter hook '+chain+' priority 0; policy drop;\n'+(root/('chain-pre/'+chain+'/90-netflow.nft')).read_text()+'\n}\n'
+run('nft','-f','-',input=(batch+'}\n').encode())
+run(sys.argv[2],'allow')
+obj=read()
+assert check(lib.nf_fw4_runtime_policy_parse,obj) and not check(lib.nf_fw4_policy_parse,obj)
+run(sys.argv[2],'allow')
+run('nft','flush','set','inet','fw4','nf_alive')
+run('nft','add','element','inet','fw4','nf_alive','{','"br-subscriber"','timeout','60s','}')
+assert not check(lib.nf_fw4_runtime_policy_parse,read())
+run(sys.argv[2],'deny')
+run('nft','flush','set','inet','fw4','nf_alive')
+run('nft','add','element','inet','fw4','nf_alive','{','"br-guest"','timeout','12s','}')
+assert not check(lib.nf_fw4_runtime_policy_parse,read())
+run(sys.argv[2],'deny')
+run('nft','flush','set','inet','fw4','nf_alive')
+run('nft','insert','rule','inet','fw4','forward','accept')
+run(sys.argv[2],'deny')
+assert not any(x.get('set',{}).get('elem') for x in read()['nftables'])
+print('PASS: real runtime sink accepts exact fw4 prefix with bounded heartbeat, rejects excessive timeout/wrong interface/preceding accept without publishing heartbeat')

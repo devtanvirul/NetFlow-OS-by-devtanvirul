@@ -1,3 +1,12 @@
+## Runtime fw4 readback integration batch — 2026-12-09
+
+- Previous exact 89edfae0a104661ece1f392943179006aac4a378 run 48290062093/job 148254868606 terminal SUCCESS: actual executor fixed argv/environment/cwd, high descriptor closure, saturated/NUL output rejection and deadline cleanup; staged runtime compilation.
+- New batch: (1) reuse exact ordered fw4 input/forward IPv4/IPv6 prefix and chain checks in staged runtime; accept empty heartbeat or exactly one timed br-subscriber element, max 12s, bounded expiry; strict empty post-reload observer unchanged; (2) replace mere set-existence startup check with bounded actual inet fw4 table readback; (3) verify before grant/heartbeat publication and before opening boot guard, retaining existing grant budget and fail-closed handling; (4) test actual runtime sink against real disposable nft rules, bad timeout/interface/preceding accept, plus staged runtime and diagnostic compilation. No new target dependencies, schema or activation changes.
+- Targeted CI pending. Only staged build uses runtime readback macro; historical direct host fixtures retain original compile path. Table-scoped sampled check does not prove global flowtable absence, offload/other tables, stock policy tails, continuous containment or atomic check/publication against noncooperating writers. Actual stock encoding, timing and target resource qualification still open. No earlier unrelated tests repeated.
+- Next verify exact CI; do not churn equivalent host-only review batches. Actual full native setup/service/IPv6/PPPoE/WISP integration and private QA retention, exact isolated build authorization, integrated warm reboot failure and spare Cudy remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime executor hardening batch — 2026-12-09
 
 - Previous exact de6a9432b13d1774421cc5781dba9fb8cce7f9bb run 48289456322/job 148252777593 SUCCESS: journal lease, pending/receipt pause, actual readiness owner death/unsafe paths, staged runtime/watchdog compilation.
