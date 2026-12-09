@@ -1,0 +1,26 @@
+name: NetFlow runtime watchdog readiness coordination
+on:
+  push:
+    branches: [setup-runtime-watchdog-readiness-review]
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libsqlite3-dev
+      - name: Verify affected real flock and process-death contract
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_runtime_tx_gate.c -o "$RUNNER_TEMP/gate"
+          timeout 20s "$RUNNER_TEMP/gate"
+      - name: Compile affected staged runtime and recovery watchdog
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds out/tx-watchdog

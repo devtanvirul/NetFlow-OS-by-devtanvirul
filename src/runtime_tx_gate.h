@@ -15,6 +15,36 @@
 static inline int nf_runtime_tx_private_dir(const struct stat *s){
  return S_ISDIR(s->st_mode)&&s->st_uid==geteuid()&&(s->st_mode&07777)==0700;
 }
+/* Persistent empty private file, ephemeral kernel lock. No disk flag can
+ * falsely survive a watcher crash. Caller owns journal lock. */
+static inline int nf_runtime_ready_file(int j,int create){
+ int fd=openat(j,"watch.ready",O_RDWR|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK|(create?O_CREAT:0),0600);
+ if(fd<0)return -1;
+ struct stat a,b;
+ if(fstat(fd,&a)||!S_ISREG(a.st_mode)||a.st_uid!=geteuid()||a.st_nlink!=1||
+    (a.st_mode&07777)!=0600||a.st_size!=0||
+    fstatat(j,"watch.ready",&b,AT_SYMLINK_NOFOLLOW)||a.st_dev!=b.st_dev||a.st_ino!=b.st_ino){
+  close(fd);errno=EINVAL;return -1;
+ }
+ return fd;
+}
+static inline int nf_runtime_ready_publish(int j){
+ int fd=nf_runtime_ready_file(j,1);
+ if(fd<0)return -1;
+ if(flock(fd,LOCK_EX|LOCK_NB)){close(fd);return -1;}
+ return fd;
+}
+/* 1: live exclusive readiness lock; 0: no live readiness; -1: unsafe.
+ * Never create this file from the runtime. Cooperating watcher alone
+ * publishes readiness after recovery; root bypass is not qualified. */
+static inline int nf_runtime_ready_sample(int j){
+ int fd=nf_runtime_ready_file(j,0);
+ if(fd<0)return errno==ENOENT?0:-1;
+ int rc;
+ if(!flock(fd,LOCK_SH|LOCK_NB))rc=0;
+ else rc=(errno==EWOULDBLOCK||errno==EAGAIN)?1:-1;
+ close(fd);return rc;
+}
 static inline int nf_runtime_tx_enter(int state,int *held){
  if(!held)return -1;
  *held=-1;
@@ -41,6 +71,7 @@ static inline int nf_runtime_tx_enter(int state,int *held){
   if(!fstatat(d,markers[i],&st,AT_SYMLINK_NOFOLLOW)){rc=0;goto done;}
   if(errno!=ENOENT)goto done;
  }
+ if(enabled&&(rc=nf_runtime_ready_sample(d))!=1)goto done;
  *held=d;return 1;
  done:close(d);return rc;
 }

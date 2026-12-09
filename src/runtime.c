@@ -188,16 +188,22 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  /* A missing fw4 gate must not permit any startup or counter reset. */
  if(NF_FW4_GATE){char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;}
  if(fstatat(dir,"netflow.sqlite",&st,AT_SYMLINK_NOFOLLOW)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077)return 1;
- /* Serialize the startup counter/layout reset with recovery as well.
-  * Existing respawn policy handles a busy startup; keep boot guard closed. */
- int tx_lease=-1;
- if(nf_runtime_tx_enter(dir,&tx_lease)!=1){close(lock);close(dir);return 1;}
+ /* Wait without consuming procd respawn budget while the cooperating
+  * watcher is busy or not ready. No layout/counter/DB reset while waiting.
+  * Unsafe paths are errors, not an infinite retry. TERM remains responsive. */
+ signal(SIGTERM,stop);signal(SIGINT,stop);
+ int tx_lease=-1,tx_status=-1;
+ while(!stopping&&(tx_status=nf_runtime_tx_enter(dir,&tx_lease))==0){
+  if(!waitms(1000,NULL)){close(lock);close(dir);return 1;}
+ }
+ if(stopping){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 0;}
+ if(tx_status!=1){close(lock);close(dir);return 1;}
  service *c=calloc(1,sizeof *c);if(!c){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}c->state_dir=dir;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
  if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
  sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;
  sqlite3_finalize(s);s=NULL;if(!read_inventory(c->db,c->inv,&c->n)||!generation(c)||!layout(c))goto done;
  c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;nf_runtime_tx_leave(&tx_lease);
- signal(SIGTERM,stop);signal(SIGINT,stop);if(!waitms(1100,NULL))goto done;
+ if(!waitms(1100,NULL))goto done;
  nf_service_ops ops={tick,clear,mono,waitms,stopped,c};ok=nf_service_run(&ops);
  done:sqlite3_finalize(s);nf_runtime_tx_leave(&tx_lease);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(denied&&c->accounting_ready){/* Wait past last wall-second; sample only after deny. */struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}if(!counters(c,time(NULL),mono(NULL)))ok=0;}if(!nf_buffer_flush(&c->buffer,c->db))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
 }

@@ -1,3 +1,12 @@
+## Runtime/watchdog readiness integration batch — 2026-12-09
+
+- Previous exact 338d0e8971bce55c074c42552e55155cff7171b2 run 48288759809/job 148250343017 SUCCESS: actual shared journal lock/marker checks, isolated heartbeat clear preserving both transaction guards, staged runtime/watchdog host compile.
+- New batch: (1) root-private empty watch.ready file with ephemeral exclusive kernel flock, never a persistent readiness flag; (2) runtime with tx-recovery-enabled requires live readiness lease and no pending/receipt marker under its journal reader lease; (3) actual non-lab watcher publishes readiness only after successful guarded recovery/health and revokes before releasing journal writer lock on failure; (4) guarded runtime startup waits for ordinary contention/readiness without exhausting procd retry budget, TERM/INT responsive, no database or layout initialization while waiting, unsafe paths fail closed. Legacy nontransactional and lab compile paths preserved. No new runtime dependencies.
+- Targeted CI pending: affected actual flock/marker and killed-owner fixture, staged reconcile/reconcile-nds/tx-watchdog host compilation. No repeat of unaffected nft test. Watcher death is observed at next policy gate sample, not immediate continuous revocation; existing heartbeat expiry and deny guards remain necessary. Actual stock boot/service concurrency, root bypass, authenticated setup activation and remaining topology/IPv6 qualification unproved.
+- Next verify exact CI; no redundant host-only batches when real integration prerequisites unavailable. Private QA retention, explicit exact-source isolated build authorization, integrated warm reboot failure and spare Cudy remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime/recovery coordination batch — 2026-12-09
 
 - Previous exact cc6eed7ce131bc2307bb7452c21322f7fd5d0542 run 48286582287/job 148242810948 terminal SUCCESS: paired snapshot mutation rejection, six wireless intent cases including reported channel/SSID/encryption/isolation, station radio and invalid input, staged diagnostic compile. Prior 48285484890 FAILURE preserved.

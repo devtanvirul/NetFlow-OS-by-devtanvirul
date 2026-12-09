@@ -3,6 +3,9 @@
 #include "config_journal.h"
 #include "receipt_audit.h"
 #include "tx_firewall_poll.h"
+#ifndef NF_NATIVE_UCI_LAB
+#include "runtime_tx_gate.h"
+#endif
 #ifdef NF_NATIVE_UCI_LAB
 #include "stage_writer.h"
 #include "stage_audit.h"
@@ -272,6 +275,9 @@ int main(int argc,char **argv){
   int w=openat(j,"watch.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
   if(w<0||!private_file(j,"watch.lock")||flock(w,LOCK_EX|LOCK_NB)||flock(j,LOCK_EX))return 1;
   int ready=0;
+#ifndef NF_NATIVE_UCI_LAB
+  int readiness=-1;
+#endif
   for(;;){
    /* Retain watcher ownership and retry failed recovery; do not report
     * READY until startup recovery succeeds. Unlock between attempts. */
@@ -288,6 +294,18 @@ int main(int argc,char **argv){
      else if((rc==1||receipt>0)&&!finish_guarded(state,j,l)){ready=0;rc=-1;}
     }
    }
+#ifndef NF_NATIVE_UCI_LAB
+   /* Publish under the writer lock only after the initial guarded recovery
+    * and health path succeeded. Revoke before unlocking on any failure.
+    * Process exit automatically releases the readiness lease. */
+   if(rc<0){
+    if(readiness>=0){close(readiness);readiness=-1;}
+    ready=0;
+   }else if(readiness<0){
+    readiness=nf_runtime_ready_publish(j);
+    if(readiness<0){(void)close_guard(NULL);ready=0;rc=-1;}
+   }
+#endif
    if(flock(j,LOCK_UN))return 1;
    if(rc<0){puts("RETRY");fflush(stdout);}
    else if(!ready){ready=1;puts("READY");fflush(stdout);}
