@@ -118,9 +118,17 @@ stage=interface-recreation
 # Other firewall reload and topology name changes must not remove quarantine.
 nft add table inet fw4
 nft delete table inet fw4
+# Linux can discard global IPv6 addresses on administrative link-down.
+# Record only this synthetic fixture's address state and explicitly restore
+# the same intended topology while the quarantine remains installed.
+ip -6 addr show dev rb scope global
 ip link set rb down
 ip link set rb name routed-new
 ip link set routed-new up
+ip -6 addr show dev routed-new scope global
+ip -6 addr replace 2001:db8:2::1/64 dev routed-new nodad
+ip -6 addr show dev routed-new scope global
+verify
 ip link set ba nomaster
 ip link set bb nomaster
 ip link del br-old
