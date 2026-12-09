@@ -4,6 +4,7 @@
 #error "Review-only; do not link into installed services"
 #endif
 #include "native_readback_review.h"
+#include "fw4_policy_review.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -91,6 +92,15 @@ int nf_native_guard_observe(nf_nft_guard_inventory *out,int64_t end_ms){
  int ok=capture(READ_NFT,buf,NF_CAPTURE_MAX+1,&n,end_ms)&&
         nf_nft_guard_parse(buf,n,out)&&before(end_ms);
  if(!ok)out->nds_present=0;
+ free(buf);return ok;
+}
+/* Guard and policy must be in the same captured snapshot. */
+int nf_native_fw4_postreload_observe(int64_t end_ms){
+ char *buf=malloc(NF_CAPTURE_MAX+1);
+ if(!buf)return 0;
+ size_t n;nf_nft_guard_inventory inventory;
+ int ok=capture(READ_NFT,buf,NF_CAPTURE_MAX+1,&n,end_ms)&&
+        nf_nft_guard_parse(buf,n,&inventory)&&nf_fw4_policy_parse(buf,n)&&before(end_ms);
  free(buf);return ok;
 }
 nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *pid,int64_t end_ms){

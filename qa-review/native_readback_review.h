@@ -12,4 +12,7 @@
 int nf_native_guard_observe(nf_nft_guard_inventory *out,int64_t end_ms);
 nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *pid,int64_t end_ms);
 int nf_native_nds_control_ready(int64_t end_ms);
+/* Requires quarantine AND exact approved empty-heartbeat post-reload
+ * fw4 policy in one complete snapshot. Not a running-heartbeat profile. */
+int nf_native_fw4_postreload_observe(int64_t end_ms);
 #endif

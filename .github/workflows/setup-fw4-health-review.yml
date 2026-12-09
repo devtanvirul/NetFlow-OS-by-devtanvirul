@@ -1,0 +1,29 @@
+name: NetFlow fw4 native health integration
+on:
+  push:
+    branches: [setup-fw4-health-review]
+    paths:
+      - 'qa-review/native_readback_review.*'
+      - 'qa-review/unified_health_review.*'
+      - 'tests/test_unified_health_review.c'
+      - 'tests/native-openwrt/fw4_health_readback.py'
+      - '.github/workflows/setup-fw4-health-review.yml'
+permissions:
+  contents: read
+jobs:
+  health-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev nftables
+      - name: Real native nft capture and affected health contract
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NATIVE_READBACK_REVIEW -fPIC -shared -Iqa-review qa-review/native_readback_review.c qa-review/nft_guard_review.c qa-review/fw4_policy_review.c qa-review/service_inventory_review.c -ljson-c -o "$RUNNER_TEMP/fw4-health.so"
+          sudo unshare --net -- python3 tests/native-openwrt/fw4_health_readback.py "$RUNNER_TEMP/fw4-health.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

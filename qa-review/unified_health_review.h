@@ -11,7 +11,10 @@
  * Network proof includes native netifd DHCP provenance, wireless inventory,
  * DSA/VLAN and IPv6 policy. DHCP proof includes sockets owned by the supplied
  * PID, protocol responses and odhcpd state. Firewall proof includes exact
- * fw4 chains and local input policy. Web proof includes service ownership
+ * fw4 chains and local input policy beyond the required native prefix
+ * checks. Firewall and final health both require the narrow empty-heartbeat
+ * post-reload profile; populated runtime heartbeat remains unqualified.
+ * Web proof includes service ownership
  * and authenticated management path; stopped proof includes process absence. */
 typedef enum {
  NF_PROOF_CONTAINMENT=1,NF_PROOF_NETWORK,NF_PROOF_FIREWALL,NF_PROOF_DHCP,

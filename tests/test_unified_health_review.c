@@ -8,7 +8,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <time.h>
-static unsigned denied,seen,failed_native;
+static unsigned denied,seen,failed_native,fw_reads,fw_fail_at;
 static int started=1;
 static unsigned nds_calls,change_pid;
 static int64_t ms(void){struct timespec t;assert(!clock_gettime(CLOCK_MONOTONIC,&t));return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
@@ -19,6 +19,7 @@ nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *
  if(service==NF_SERVICE_OPENNDS&&!started)return NF_SERVICE_UNREGISTERED;
  *p=service==NF_SERVICE_DNSMASQ?42:(change_pid&&++nds_calls%2==0?44:43);return NF_SERVICE_RUNNING;
 }
+int nf_native_fw4_postreload_observe(int64_t end){return ++fw_reads!=fw_fail_at&&allow(9,end);}
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
 int nf_dnsmasq_identity(pid_t p,int64_t end){return p==42&&allow(4,end);}
 int nf_dhcp_dns_bindings_observe(int g,int64_t end){(void)g;return allow(5,end);}
@@ -41,9 +42,14 @@ int main(void){
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  }
  denied=0;
- for(failed_native=1;failed_native<=8;failed_native++)
+ for(failed_native=1;failed_native<=9;failed_native++)
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  failed_native=0;
+ fw_reads=0;fw_fail_at=2;
+ assert(!nf_unified_health_verify(&c,NF_RELOAD_FIREWALL,ms()+1000)&&fw_reads==2);
+ fw_reads=0;fw_fail_at=2;
+ assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+1000)&&fw_reads==2);
+ fw_fail_at=0;
  change_pid=1;assert(!nf_unified_health_verify(&c,NF_RELOAD_START_OPENNDS,ms()+1000));change_pid=0;
  started=0;assert(nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));
  denied=NF_PROOF_NDS_ABSENT;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));

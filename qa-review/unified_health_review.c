@@ -21,6 +21,11 @@ static int guard(nf_unified_health *c,int64_t end){
  nf_nft_guard_inventory i;
  return proof(c,NF_PROOF_CONTAINMENT,0,end,NULL)&&nf_native_guard_observe(&i,end)==1&&before(end);
 }
+static int firewall(nf_unified_health *c,int64_t end){
+ return nf_native_fw4_postreload_observe(end)==1&&
+        proof(c,NF_PROOF_FIREWALL,0,end,NULL)&&
+        nf_native_fw4_postreload_observe(end)==1;
+}
 static int network(nf_unified_health *c,int64_t end){
  return proof(c,NF_PROOF_NETWORK,0,end,NULL)&&
   nf_observe_wired_dhcp_topology(c->guest,end)==1&&
@@ -74,12 +79,12 @@ int nf_unified_health_verify(void *opaque,nf_reload_step step,int64_t end){
   case NF_RELOAD_STOP_WEB:ok=web(c,0,end);break;
   case NF_RELOAD_STOP_OPENNDS:ok=nds(c,0,end);break;
   case NF_RELOAD_NETWORK:ok=network(c,end);break;
-  case NF_RELOAD_FIREWALL:ok=proof(c,NF_PROOF_FIREWALL,0,end,NULL);break;
+  case NF_RELOAD_FIREWALL:ok=firewall(c,end);break;
   case NF_RELOAD_DHCP:ok=dhcp(c,end);break;
   case NF_RELOAD_START_OPENNDS:ok=nds(c,1,end);break;
   case NF_RELOAD_START_WEB:ok=web(c,1,end);break;
   case NF_RELOAD_CHECK_HEALTH:
-   ok=network(c,end)&&proof(c,NF_PROOF_FIREWALL,0,end,NULL)&&dhcp(c,end)&&
+   ok=network(c,end)&&firewall(c,end)&&dhcp(c,end)&&
       nds(c,1,end)&&web(c,1,end)&&proof(c,NF_PROOF_END_TO_END,0,end,NULL);break;
   default:return 0;
  }
