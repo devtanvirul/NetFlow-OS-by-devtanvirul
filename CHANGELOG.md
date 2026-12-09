@@ -1,3 +1,11 @@
+## IPv6 isolated packet fixture correction — 2026-12-09
+
+- Exact source 61ef3fb196a8a64a34ee17d014a929343bc8cd6e run 48279514581/job 148218007633 terminal FAILURE. Actual ordered fw4 readback, preceding accept/missing/reordered rule rejection and mandatory IPv6 boundary rules all PASS. Packet test failed on first unfiltered subscriber-to-WAN positive baseline, before nft policy installation; no packet enforcement PASS claimed. Root cause not established.
+- New fixture explicitly sets per-link router IPv6 forwarding, uses permanent synthetic neighbors to remove asynchronous NDP, checks positive direct and routed baselines, and emits synthetic-only route/address/neighbor diagnostics on mismatch. Three-second ICMP fixture deadline (not firmware boot deadline); same deny/allow assertions and both heartbeat states. Actual firewall source unchanged. NDP qualification remains open.
+- New dedicated branch setup-ipv6-packet-fixture-review runs only affected packet test; pending. Do not repeat already successful readback. After exact CI result, continue trusted snapshot-bound native evidence integration if qualified. No firmware/SDK/QEMU or production access, no main merge/publication. Final BIN NOT QUALIFIED; existing warm reboot/private QA/spare hardware gates preserved.
+
+---
+
 ## Owner-approved IPv6 native boundary — 2026-12-09
 
 - Owner approved safe dual-stack direction and native development; firmware build/production access explicitly prohibited. [IPv6 policy and staged boundary](qa-review/IPV6_PRODUCT_POLICY.md).

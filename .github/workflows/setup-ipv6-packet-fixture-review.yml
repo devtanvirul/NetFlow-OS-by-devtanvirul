@@ -1,0 +1,18 @@
+name: NetFlow isolated IPv6 packet fixture correction
+on:
+  push:
+    branches: [setup-ipv6-packet-fixture-review]
+permissions:
+  contents: read
+jobs:
+  ipv6-packets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated packet test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping util-linux
+      - name: Verify corrected synthetic baseline and actual IPv6 boundary packets
+        run: sudo unshare --net -- python3 tests/native-openwrt/ipv6_native_boundary.py

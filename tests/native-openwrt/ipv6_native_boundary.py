@@ -16,7 +16,7 @@ assert not json.loads(run('nft','-j','list','ruleset'))['nftables'][1:]
 children=[]
 zones={}
 def peer(zone, number):
-    child=subprocess.Popen(['unshare','--net','--','sh','-c','echo ready; exec sleep 120'],
+    child=subprocess.Popen(['unshare','--net','--','sh','-c','echo ready; exec sleep 180'],
                            stdout=subprocess.PIPE, text=True)
     children.append(child)
     assert select.select([child.stdout],[],[],5)[0] and child.stdout.readline().strip()=='ready'
@@ -33,17 +33,36 @@ def peer(zone, number):
     inside('ip','link','set',remote,'up')
     inside('ip','-6','addr','add',prefix+'2/64','dev',remote,'nodad')
     inside('ip','-6','route','add','default','via',prefix+'1','dev',remote)
+    # Synthetic static neighbors remove asynchronous NDP from this routed
+    # boundary test. NDP itself remains a separate unqualified product gate.
+    router_mac=json.loads(run('ip','-j','link','show','dev',zone))[0]['address']
+    peer_mac=json.loads(inside('ip','-j','link','show','dev',remote))[0]['address']
+    run('ip','-6','neigh','replace',prefix+'2','lladdr',peer_mac,'nud','permanent','dev',zone)
+    inside('ip','-6','neigh','replace',prefix+'1','lladdr',router_mac,'nud','permanent','dev',remote)
     zones[zone]=(child.pid,prefix+'2')
 def ping(src,dst,allow):
     pid,_=zones[src]
     _,address=zones[dst]
-    ret=subprocess.run(['nsenter','-t',str(pid),'-n','--','ping','-6','-c','1','-W','1',address],
-                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5).returncode
-    assert ret==(0 if allow else 1),(src,dst,allow,ret)
+    result=subprocess.run(['nsenter','-t',str(pid),'-n','--','ping','-6','-c','1','-W','3',address],
+                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=5)
+    if result.returncode!=(0 if allow else 1):
+        print('Synthetic ping result:',src,dst,allow,result.returncode,result.stdout,flush=True)
+        for command in (('ip','-6','route','show'),('ip','-6','neigh','show'),('ip','-6','addr','show')):
+            print(run(*command).decode(),flush=True)
+            print(run('nsenter','-t',str(pid),'-n','--',*command).decode(),flush=True)
+        raise AssertionError((src,dst,allow,result.returncode))
 try:
     for n,zone in enumerate(('br-subscriber','br-guest','br-lan','wan'),1):
         peer(zone,n)
-    Path('/proc/sys/net/ipv6/conf/all/forwarding').write_text('1\n')
+    # Explicit forwarding on every synthetic router link, never on host.
+    for name in ('all','default',*zones):
+        setting=Path('/proc/sys/net/ipv6/conf')/name/'forwarding'
+        setting.write_text('1\n')
+        assert setting.read_text().strip()=='1'
+    for zone,(pid,address) in zones.items():
+        # Positive direct path control in addition to every routed baseline.
+        gateway=address[:-1]+'1'
+        run('nsenter','-t',str(pid),'-n','--','ping','-6','-c','1','-W','3',gateway)
     denied=[('br-subscriber','wan'),('wan','br-subscriber'),
             ('br-subscriber','br-lan'),('br-lan','br-subscriber'),
             ('br-subscriber','br-guest'),('br-guest','br-subscriber'),
