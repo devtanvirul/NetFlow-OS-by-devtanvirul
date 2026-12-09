@@ -1,71 +1,17 @@
 """Read-only image comparison and one NIC-less baseline warm reboot."""
 import gzip
-import hashlib
-import json
 import pathlib
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 import time
 import pexpect
 
-STOCK = 'openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz'
-PIN = 'f8538784d0288b4133a99ac2a68443e4922ffde6343e80df56a5882364b9d499'
+from boot_inspect import STOCK, PIN, digest, inspect, self_test
+
 LIMIT = 240
-
-def digest(path):
-    with path.open('rb') as f:
-        return hashlib.file_digest(f,'sha256').hexdigest()
-
-def root_ids(config, signature):
-    values = re.findall(rb'\broot=([^\s]+)', config)
-    if not values or any(v.lower() != b'partuuid='+signature for v in values):
-        raise ValueError('root PARTUUID')
-    return re.sub(rb'(?<=root=PARTUUID=)[0-9a-fA-F]{8}-02(?=\s|$)', b'<root-partuuid>', config)
-
-def inspect(disk, folder):
-    table = json.loads(subprocess.check_output(['sfdisk','--json',disk],stderr=subprocess.DEVNULL))['partitiontable']
-    parts=table['partitions']
-    if table['label']!='dos' or table['sectorsize']!=512 or len(parts)!=2:
-        raise ValueError('partition geometry')
-    geometry=[]
-    end=1
-    for part in parts:
-        start,size=part['start'],part['size']
-        if start<end or size<=0 or (start+size)*512>disk.stat().st_size:
-            raise ValueError('partition bounds')
-        geometry.append((start,size,part['type'],part.get('bootable',False)))
-        end=start+size
-    with disk.open('rb') as src:
-        mbr=src.read(512)
-        if mbr[510:512]!=b'\x55\xaa':
-            raise ValueError('MBR')
-        signature=('%08x-02'%struct.unpack_from('<I',mbr,440)[0]).encode()
-        src.seek(parts[0]['start']*512)
-        boot=folder/'boot.ext4'
-        with boot.open('wb') as out:
-            remaining=parts[0]['size']*512
-            while remaining:
-                data=src.read(min(1048576,remaining))
-                if not data: raise ValueError('short partition')
-                out.write(data)
-                remaining-=len(data)
-    values=[]
-    for name in ('/boot/vmlinuz','/boot/grub/grub.cfg','/boot/grub/core.img','/boot/grub/boot.img'):
-        target=folder/pathlib.Path(name).name
-        subprocess.run(['debugfs','-R',f'dump {name} {target}',boot],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        if not target.is_file() or not target.stat().st_size:
-            raise ValueError('boot file missing')
-        if name.endswith('grub.cfg'):
-            config=target.read_bytes()
-            if len(config)>65536: raise ValueError('GRUB config size')
-            values.append(hashlib.sha256(root_ids(config,signature)).hexdigest())
-        else:
-            values.append(digest(target))
-    return geometry,values
 
 def boot_id(q, start):
     def expect(pattern):
@@ -78,15 +24,6 @@ def boot_id(q, start):
     q.sendline(b'printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
     expect(rb'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
     return q.match.group(1)
-
-def self_test():
-    if root_ids(b'linux /boot/vmlinuz root=PARTUUID=12345678-02 rootwait',b'12345678-02')!=b'linux /boot/vmlinuz root=PARTUUID=<root-partuuid> rootwait':
-        raise ValueError('normalization fixture')
-    for bad in (b'root=PARTUUID=12345678-01',b'root=PARTUUID=87654321-02',b'root=/dev/sda2',b'root=PARTUUID=12345678-02 root=/dev/sda2'):
-        try: root_ids(bad,b'12345678-02')
-        except ValueError: pass
-        else: raise ValueError('negative root fixture')
-    print('PASS baseline comparison fixtures',flush=True)
 
 def main(folder):
     self_test()
@@ -104,7 +41,15 @@ def main(folder):
             disk=d/'disk.raw'
             with gzip.open(source,'rb') as src,disk.open('wb') as dst:
                 shutil.copyfileobj(src,dst)
-            results.append(inspect(disk,d))
+            try:
+                results.append(inspect(disk,d))
+            except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                categories={'partition geometry','partition bounds','MBR','short partition',
+                            'boot file missing','GRUB config size','root PARTUUID',
+                            'kernel entry count','kernel entry format'}
+                reason=str(exc) if isinstance(exc,ValueError) and str(exc) in categories else 'tool or data error'
+                print('FAIL '+name+' inspection: '+reason,flush=True)
+                return 1
             print('PASS '+name+' boot geometry and root PARTUUID',flush=True)
         for label,x,y in zip(('partition geometry','kernel bytes','normalized GRUB config','GRUB core bytes','GRUB boot bytes'),[results[0][0],*results[0][1]],[results[1][0],*results[1][1]]):
             print('Compare '+label+': '+('equal' if x==y else 'different'),flush=True)
