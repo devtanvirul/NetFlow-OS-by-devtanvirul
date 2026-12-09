@@ -1,0 +1,25 @@
+name: NetFlow durable topology audit review
+on:
+  push:
+    branches: [setup-topology-audit-review]
+    paths:
+      - 'src/receipt_audit.h'
+      - 'src/tx_watchdog.c'
+      - 'tests/test_receipt_audit.c'
+      - '.github/workflows/setup-topology-audit-review.yml'
+permissions:
+  contents: read
+jobs:
+  audit-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile existing watchdog and isolated SQLite receipt fixture
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -c src/tx_watchdog.c -o "$RUNNER_TEMP/watchdog.o"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_receipt_audit.c src/config_journal.c -lsqlite3 -o "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit"
