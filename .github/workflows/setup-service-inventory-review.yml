@@ -1,0 +1,24 @@
+name: NetFlow native service inventory review
+on:
+  push:
+    branches: [setup-service-inventory-review]
+    paths:
+      - 'qa-review/service_inventory_review.c'
+      - 'qa-review/service_inventory_review.h'
+      - 'tests/test_service_inventory_review.c'
+      - '.github/workflows/setup-service-inventory-review.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict bounded inventory parsing
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Iqa-review tests/test_service_inventory_review.c qa-review/service_inventory_review.c -ljson-c -o "$RUNNER_TEMP/inventory"
+          "$RUNNER_TEMP/inventory"
