@@ -74,7 +74,9 @@ with tempfile.TemporaryDirectory() as t:
     # Integrated candidate uses the alternative legacy PC chipset to investigate
     # the reproducible GRUB-to-kernel warm-reset stall. Stock cold/warm jobs
     # retain q35. Same guest reboot, boot-ID and security assertions; no retry.
-    machine='pc' if STACK else 'q35'
+    comparison=os.environ.get('NF_QA_CHIPSET_COMPARISON')=='1'
+    if comparison and not STACK:raise RuntimeError('comparison requires integrated image')
+    machine='pc' if STACK and not comparison else 'q35'
     reset_log=p/'qemu-reset.log'
     qmp_path=p/'qmp.sock'
     def boot():
@@ -150,6 +152,8 @@ with tempfile.TemporaryDirectory() as t:
         print('Boot phase: '+phase,flush=True)
         print('Serial stage: '+serial_classification(q.before),flush=True)
         qmp_report(qmp_path)
-        raise SystemExit(1) from None
+        # A dedicated nonzero status permits one distinct, diagnostic-only
+        # chipset comparison on the same immutable source image.
+        raise SystemExit(75 if STACK and phase=='transaction reboot console' else 1) from None
     finally:
         q.close(force=True)

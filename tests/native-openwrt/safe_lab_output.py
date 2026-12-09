@@ -1,4 +1,8 @@
 """Publish only fixed lab summaries; retain no raw output or candidate artifacts."""
+import hashlib
+import os
+import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -64,6 +68,23 @@ def summaries(stream):
 def exit_status(code):
     return code if 0 <= code <= 255 else 1
 
+def should_compare(code):
+    return code == 75
+
+
+def integrated_digest(directory):
+    """Check the local image and its declared digest without publishing either."""
+    directory = pathlib.Path(directory)
+    expected = (directory / 'sha256').read_text().strip()
+    if not re.fullmatch('[0-9a-f]{64}', expected):
+        raise ValueError('invalid image digest')
+    with (directory / 'native-stack.img.gz').open('rb') as stream:
+        actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+    if actual != expected:
+        raise ValueError('image digest mismatch')
+    return actual
+
+
 def self_test():
     import io
     from vm_diagnostics import serial_classification, progress_classification, cpu_mode_classification
@@ -105,7 +126,32 @@ def self_test():
         raise SystemExit('FAIL: safe output fixtures')
     if [exit_status(n) for n in (0, 1, 7, -9)] != [0, 1, 7, 1]:
         raise SystemExit('FAIL: exit status fixtures')
+    if [should_compare(n) for n in (0, 1, 75, -9)] != [False, False, True, False]:
+        raise SystemExit('FAIL: comparison selection fixture')
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder)
+        (path / 'native-stack.img.gz').write_bytes(b'synthetic fixture')
+        expected = hashlib.sha256(b'synthetic fixture').hexdigest()
+        (path / 'sha256').write_text(expected)
+        if integrated_digest(path) != expected:
+            raise SystemExit('FAIL: image digest fixture')
+        (path / 'native-stack.img.gz').write_bytes(b'changed fixture')
+        try:
+            integrated_digest(path)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit('FAIL: changed image accepted')
     print('PASS: safe output fixtures and exit status mapping', flush=True)
+
+def run_filtered(argv, env):
+    with tempfile.TemporaryFile(mode='w+b') as raw:
+        result = subprocess.run(argv, env=env, stdout=raw, stderr=subprocess.STDOUT)
+        raw.seek(0)
+        for line in summaries(raw):
+            print(line, flush=True)
+    return result.returncode
+
 
 def main():
     modes = {'build': ['sh', 'scripts/build_openwrt.sh'],
@@ -117,14 +163,44 @@ def main():
         self_test()
         return 0
     # Anonymous temporary file; no raw console, reset, register or build log export.
-    with tempfile.TemporaryFile(mode='w+b') as raw:
-        result = subprocess.run(modes[mode], stdout=raw, stderr=subprocess.STDOUT)
-        raw.seek(0)
-        for line in summaries(raw):
-            print(line, flush=True)
-    print(('PASS' if result.returncode == 0 else 'FAIL') + ': isolated ' + mode,
-          flush=True)
-    return exit_status(result.returncode)
+    env = os.environ.copy()
+    env.pop('NF_QA_CHIPSET_COMPARISON', None)
+    if mode == 'build':
+        code = run_filtered(modes[mode], env)
+        print(('PASS' if code == 0 else 'FAIL') + ': isolated build', flush=True)
+        return exit_status(code)
+    directory = env.get('NF_NATIVE_NDS_IMAGE_DIR')
+    if not directory or env.get('NF_WARM_REBOOT') != '1':
+        print('FAIL: integrated comparison environment', flush=True)
+        return 1
+    try:
+        original = integrated_digest(directory)
+    except (OSError, ValueError):
+        print('FAIL: integrated image identity', flush=True)
+        return 1
+    print('Primary gate: pc chipset', flush=True)
+    primary = run_filtered(modes[mode], env)
+    try:
+        if integrated_digest(directory) != original:
+            raise ValueError('changed image')
+    except (OSError, ValueError):
+        print('FAIL: integrated image identity', flush=True)
+        return 1
+    print(('PASS' if primary == 0 else 'FAIL') + ': isolated vm', flush=True)
+    if should_compare(primary):
+        # One distinct diagnostic comparison, not a gate retry. vm.py makes
+        # an independent temporary scratch copy; the primary result is final.
+        print('Diagnostic only: q35 chipset, same source image', flush=True)
+        env['NF_QA_CHIPSET_COMPARISON'] = '1'
+        diagnostic = run_filtered(modes[mode], env)
+        try:
+            if integrated_digest(directory) != original:
+                raise ValueError('changed image')
+        except (OSError, ValueError):
+            print('FAIL: integrated image identity', flush=True)
+            return 1
+        print('Diagnostic only: '+('completed' if diagnostic == 0 else 'failed'), flush=True)
+    return exit_status(primary)
 
 if __name__ == '__main__':
     raise SystemExit(main())
