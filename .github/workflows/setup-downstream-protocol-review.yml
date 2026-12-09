@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install host-only DHCP DNS lab dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base udhcpc bind9-dnsutils tcpdump
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base udhcpc bind9-dnsutils tcpdump strace
       - name: Real downstream protocol evidence
         run: |
           set -euo pipefail

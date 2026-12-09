@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,25 @@ def stop(p):
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait(timeout=3)
+def stop_traced(p):
+    # The tracer and synthetic daemon are in a new process group.
+    try:
+        os.killpg(p.pid,signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        p.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid,signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait(timeout=3)
+    # Ensure no descendant remains if the tracer exited first.
+    try:
+        os.killpg(p.pid,signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 def plan(renderer,guest):
     values={}
     for line in run(renderer,str(guest)).decode().splitlines():
@@ -101,7 +121,7 @@ def client(stack,index,name,active,addr):
     return ns,cip
 def failure_evidence(root,name,ns):
     # These files/commands contain only synthetic lab traffic and state.
-    for path in (root/"dnsmasq.log",root/(name+".trace"),root/(name+".capture-error")):
+    for path in (root/"dnsmasq.log",root/(name+".trace"),root/(name+".capture-error"),root/"send.syscalls"):
         if path.exists():
             print("LAB DIAGNOSTIC "+path.name+"\n"+path.read_text(errors="replace")[-16000:],flush=True)
     for argv in ((IP,"-br","link","show"),(IP,"-br","addr","show"),
@@ -129,14 +149,18 @@ def case(renderer,guest):
             args += [f"--interface=br-{name}",f"--dhcp-range=set:{name},{low},{high},255.255.255.0,{lease}",
                      f"--dhcp-option=tag:{name},3,{addr}",f"--dhcp-option=tag:{name},6,{addr}"]
         daemon_log=stack.enter_context((root/"dnsmasq.log").open("wb"))
-        daemon=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=daemon_log)
-        stack.callback(stop,daemon)
+        daemon=subprocess.Popen([shutil.which("strace"),"-f","-tt","-s","64",
+             "-e","trace=sendto,sendmsg,ioctl,setsockopt","-o",str(root/"send.syscalls"),*args],
+             stdout=subprocess.DEVNULL,stderr=daemon_log,start_new_session=True)
+        stack.callback(stop_traced,daemon)
         time.sleep(.4)
         if daemon.poll() is not None:
             raise RuntimeError("fixture dnsmasq failed: "+(root/"dnsmasq.log").read_text(errors="replace"))
         for name,(ns,cip) in clients.items():
             marker=root/(name+".bound")
             env=dict(os.environ,NF_MARKER=str(marker))
+            argv=[*ns,shutil.which("udhcpc"),"-i","nf-client","-s",str(hook),
+                  "-p",str(root/(name+".pid")),"-f","-q","-n","-t","3","-T","1"]
             # Bounded packet trace confined to this isolated namespace. Do
             # not change DHCP retry count, timing or acceptance assertions.
             with (root/(name+".trace")).open("wb") as trace, (root/(name+".capture-error")).open("wb") as err:
@@ -151,13 +175,38 @@ def case(renderer,guest):
                         time.sleep(.02)
                     else:
                         raise RuntimeError("lab packet capture not ready")
-                    p=subprocess.run([*ns,shutil.which("udhcpc"),"-i","nf-client","-s",str(hook),
-                                      "-f","-q","-n","-t","3","-T","1"],env=env,timeout=12,
-                                     capture_output=True)
+                    p=subprocess.run(argv,env=env,timeout=12,capture_output=True)
                 finally:
                     stop(capture)
             if (name in pools and (p.returncode!=0 or not marker.is_file())) or (name not in pools and (p.returncode!=1 or marker.exists())):
                 failure_evidence(root,name,ns)
+                if name in pools and not marker.exists() and p.returncode==1:
+                    # Differential only: request DHCP broadcast replies from the
+                    # same client. Never replace or pass the original failed case.
+                    control=root/(name+".broadcast-bound")
+                    env2=dict(env,NF_MARKER=str(control))
+                    with (root/(name+".broadcast-trace")).open("wb") as trace, (root/(name+".broadcast-error")).open("wb") as err:
+                        cap=subprocess.Popen([shutil.which("tcpdump"),"-i","any","-nn","-e","-l","-c","30",
+                            "udp and (port 67 or port 68)"],stdout=trace,stderr=err)
+                        try:
+                            for _ in range(50):
+                                if cap.poll() is not None:
+                                    raise RuntimeError("broadcast control capture failed")
+                                if "listening on" in (root/(name+".broadcast-error")).read_text(errors="replace"):
+                                    break
+                                time.sleep(.02)
+                            else:
+                                raise RuntimeError("broadcast control capture not ready")
+                            control_result=subprocess.run([*argv,"-B"],env=env2,timeout=12,capture_output=True)
+                        finally:
+                            stop(cap)
+                    print("LAB CONTROL broadcast return="+str(control_result.returncode)+
+                          " bound="+str(control.is_file()),flush=True)
+                    if control.is_file():
+                        print("LAB CONTROL synthetic lease fields: "+repr(control.read_text().splitlines()),flush=True)
+                    print("LAB CONTROL client stderr: "+control_result.stderr.decode(errors="replace"),flush=True)
+                    print("LAB CONTROL packet trace: "+(root/(name+".broadcast-trace")).read_text(errors="replace")[-16000:],flush=True)
+                    failure_evidence(root,name,ns)
             if name not in pools:
                 assert p.returncode==1 and not marker.exists(), (name,p.returncode)
                 print("PASS: no DHCP lease on "+name+" (guest="+str(guest)+")",flush=True)
@@ -184,7 +233,7 @@ def main():
         raise SystemExit("CI only: separate empty network namespace required")
     assert {x["ifname"] for x in json.loads(ip("-j","link","show"))}=={"lo"}
     assert not json.loads(ip("-j","-4","route","show","table","main"))
-    assert all(shutil.which(x) for x in ("dnsmasq","udhcpc","dig","tcpdump"))
+    assert all(shutil.which(x) for x in ("dnsmasq","udhcpc","dig","tcpdump","strace"))
     renderer=str(Path(sys.argv[1]).resolve())
     case(renderer,0)
     case(renderer,1)
