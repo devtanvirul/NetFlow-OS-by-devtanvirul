@@ -211,6 +211,7 @@ int nf_native_web_status(int ready,int64_t end){
 int nf_native_offload_config(int64_t end){
  char *buf=malloc(65537);if(!buf)return 0;
  size_t len;int ok=capture(READ_FW_CONFIG,buf,65537,&len,end)&&nf_offload_config_parse(buf,len)&&before(end);
+ volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
  free(buf);return ok;
 }
 int nf_native_network_profile(int guest,int64_t end){

@@ -1,3 +1,12 @@
+## Native recovery release integration — 2026-12-09
+
+- Previous exact 4090387efd28ff19e680df0e4225c073ac84f549 run 48300208913/job 148290172315 SUCCESS: actual final accounting reads counters only under ready journal lease; busy/release/unsafe/inventory/deny failures preserve buffered SQLite usage; staged runtime host compile.
+- New batch: (1) installed recovery-health diagnostic now requires direct committed firewall offload/auto-includes settings before and after effective UCI and exact guarded nft readbacks, sharing runtime bounded nofollow reader; (2) pending/native diagnostic uses same committed+effective validation, wipes effective UCI scratch, corrects clock overflow margin for 20s native sample; (3) combined real isolated nft guard script and native readback with durable journal and SQLite audit, including process exit after ack, ordinary open refusal while release obligation remains, drift/health/open failure and exact retry. Only fixture state paths rebased, actual nft commands and parser used. (4) affected staged diagnostic/watchdog host compile. No new target package dependency, UI/DB schema change or activation.
+- Targeted CI pending. Effective UCI is still sampled, not loaded configuration proof. Integrated fixture uses real nft and SQLite, but not actual stock procd/fw4 reload/UCI service or power cut; injected open/health errors remain callbacks. Full bounded ruleset capture may fail closed with large customer inventories; target memory/latency unqualified. No proof of continuous containment or vendor acceleration absence. WISP, real PPP authentication and full setup activation remain blocked.
+- Next verify exact CI. Do not create equivalent host-only review batches; if no independent meaningful native integration remains, stop and obtain private QA prerequisites and exact-source authorization before any isolated diagnostic build. Warm reboot failure and spare Cudy remain open. No firmware/SDK/ImageBuilder/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime shutdown accounting and recovery coordination — 2026-12-09
 
 - Previous exact db366aa0ef0fdc478144ddd1658c2534be2c3408 run 48299651821/job 148288225139 SUCCESS: durable release survives process exit after SQLite commit and receipt ack, drift/failed health/open/unsafe marker rejection, exactly one audit; affected rollback/receipt/runtime lease tests and staged runtime/watchdog compile.

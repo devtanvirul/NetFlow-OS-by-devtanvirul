@@ -5,6 +5,8 @@
 #include "native_readback_review.h"
 #include "pending_evidence.h"
 #include "snapshot_profile.h"
+#include "runtime_uplink.h"
+#include <stdlib.h>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <stdio.h>
@@ -13,13 +15,25 @@
 #include <unistd.h>
 static int64_t clock_ms(void){
  struct timespec t;
- if(clock_gettime(CLOCK_MONOTONIC,&t)||t.tv_sec<0||t.tv_sec>INT64_MAX/1000-10)return -1;
+ if(clock_gettime(CLOCK_MONOTONIC,&t)||t.tv_sec<0||t.tv_sec>INT64_MAX/1000-21)return -1;
  return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;
+}
+/* Read committed config directly as well as effective UCI output.
+ * A delta that masks unsafe committed defaults is not release evidence.
+ * Same strict reader used by managed runtime, no raw config output. */
+static int committed_offload(int64_t end){
+ int64_t start=clock_ms();if(start<0||start>=end)return 0;
+ int dir=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ char *buf=malloc(65537);
+ int ok=dir>=0&&buf&&nf_runtime_offload_read(dir,buf);
+ if(dir>=0)close(dir);
+ free(buf);
+ int64_t last=clock_ms();return ok&&last>=start&&last<end;
 }
 static int observe_fw4(void *ctx){
  int64_t end=*(int64_t *)ctx;
- return nf_native_fw4_policy_observe(end)&&nf_native_offload_config(end)&&
-        nf_native_fw4_policy_observe(end)&&clock_ms()>=0&&clock_ms()<end;
+ return committed_offload(end)&&nf_native_fw4_policy_observe(end)&&nf_native_offload_config(end)&&
+        nf_native_fw4_policy_observe(end)&&committed_offload(end)&&clock_ms()>=0&&clock_ms()<end;
 }
 /* Fixed root-only path; nonblocking lock, no writes or guard changes. */
 static int pending_probe(int next){
@@ -72,7 +86,8 @@ static int recovery_probe(int health){
  if(now<0)return 1;
  int64_t end=now+8000;
  if(!nf_native_tx_guard_observe(health,end))return 1;
- if(health&&(!nf_native_offload_config(end)||!nf_native_tx_guard_observe(1,end)))return 1;
+ if(health&&(!committed_offload(end)||!nf_native_offload_config(end)||
+             !nf_native_tx_guard_observe(1,end)||!committed_offload(end)))return 1;
  int64_t last=clock_ms();
  return last>=0&&last<end?0:1;
 }
@@ -93,7 +108,7 @@ int main(int argc,char **argv){
  int64_t end=(int64_t)t.tv_sec*1000+t.tv_nsec/1000000+8000;
  int network=nf_native_network_profile(guest,end)==1;
  int dhcp=nf_native_dhcp_policy(guest,end)==1;
- int offload=nf_native_offload_config(end)==1;
+ int offload=committed_offload(end)&&nf_native_offload_config(end)&&committed_offload(end);
  /* Only aggregate booleans; no config, network identity or credentials.
   * Even all three observed checks do NOT qualify native activation. */
  printf("{\"network_observed\":%s,\"dhcp_policy_observed\":%s,\"offload_policy_observed\":%s,\"activation_ready\":false}\n",
