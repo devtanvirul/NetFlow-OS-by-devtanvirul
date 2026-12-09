@@ -29,3 +29,18 @@ ip('link','set',dev,'up')
 ip('route','replace','default','via','198.51.100.1','dev',dev)
 assert probe(dev.encode(),0)==2
 print('PASS: independent down-only transition with clear baseline and restored clear observation',flush=True)
+
+# Noncanonical policy rules are unsupported even with an unchanged main table.
+ip('-4','rule','add','priority','100','fwmark','1','lookup','100')
+assert probe(dev.encode(),0)==0
+ip('-4','rule','del','priority','100')
+assert probe(dev.encode(),0)==2
+ip('-4','rule','add','priority','101','from','198.51.100.0/24','lookup','main')
+assert probe(dev.encode(),0)==0
+ip('-4','rule','del','priority','101')
+assert probe(dev.encode(),0)==2
+ip('-4','rule','del','priority','32767')
+assert probe(dev.encode(),0)==0
+ip('-4','rule','add','priority','32767','lookup','default')
+assert probe(dev.encode(),0)==2
+print('PASS: unsupported policy selectors and missing default rule rejected, restored baseline clear',flush=True)

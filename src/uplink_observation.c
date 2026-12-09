@@ -3,6 +3,7 @@
 #include "uplink_observation.h"
 #include <arpa/inet.h>
 #include <linux/netlink.h>
+#include <linux/fib_rules.h>
 #include <linux/rtnetlink.h>
 #include <net/if.h>
 #include <poll.h>
@@ -14,7 +15,7 @@
 #include <unistd.h>
 
 struct snapshot {
- unsigned index, prefix, addresses, defaults;
+ unsigned index, prefix, addresses, defaults, rules;
  struct in_addr local, gateway;
 };
 static int64_t millis(void){
@@ -71,14 +72,46 @@ static int route(const struct nlmsghdr *h,struct snapshot *s){
     !have_index||index!=s->index||!have_gw)return 0;
  s->gateway=gw;return 1;
 }
+/* Only the three canonical IPv4 policy rules are supported. Reject selectors,
+ * alternate tables, suppression, goto and noncanonical priorities rather than
+ * reporting CLEAR from a main-table route that traffic may never use. */
+static int rule(const struct nlmsghdr *h,struct snapshot *s){
+ if(h->nlmsg_len<NLMSG_LENGTH(sizeof(struct fib_rule_hdr)))return 0;
+ const struct fib_rule_hdr *m=NLMSG_DATA(h);
+ if(m->family!=AF_INET||m->dst_len||m->src_len||m->tos||m->res1||m->res2||
+    m->flags||m->action!=FR_ACT_TO_TBL)return 0;
+ unsigned table=m->table,priority=0,seen=0;
+ int n=NLMSG_PAYLOAD(h,sizeof *m);
+ for(struct rtattr *a=(struct rtattr *)((char *)m+NLMSG_ALIGN(sizeof *m));RTA_OK(a,n);a=RTA_NEXT(a,n)){
+  unsigned bit=0,v=0;unsigned char protocol=0;
+  switch(a->rta_type){
+   case FRA_TABLE:bit=1;if(!copy_attr(a,&v,sizeof v)||v!=table)return 0;break;
+   case FRA_PRIORITY:bit=2;if(!copy_attr(a,&priority,sizeof priority))return 0;break;
+   case FRA_PROTOCOL:bit=4;if(!copy_attr(a,&protocol,sizeof protocol)||
+        (protocol!=RTPROT_KERNEL&&protocol!=RTPROT_BOOT&&protocol!=RTPROT_UNSPEC))return 0;break;
+   case FRA_SUPPRESS_PREFIXLEN:bit=8;if(!copy_attr(a,&v,sizeof v)||v!=UINT32_MAX)return 0;break;
+   case FRA_SUPPRESS_IFGROUP:bit=16;if(!copy_attr(a,&v,sizeof v)||v!=UINT32_MAX)return 0;break;
+   default:return 0;
+  }
+  if(seen&bit)return 0;
+  seen|=bit;
+ }
+ if(n)return 0;
+ unsigned bit=table==RT_TABLE_LOCAL&&priority==0?1:
+              table==RT_TABLE_MAIN&&priority==32766?2:
+              table==RT_TABLE_DEFAULT&&priority==32767?4:0;
+ if(!bit||(s->rules&bit))return 0;
+ s->rules|=bit;return 1;
+}
 static int dump(unsigned type,struct snapshot *s,int64_t end){
  int fd=socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC|SOCK_NONBLOCK,NETLINK_ROUTE);
  if(fd<0)return 0;
  int ok=0;
- struct {struct nlmsghdr h;union {struct ifaddrmsg a;struct rtmsg r;} body;} req={0};
+ struct {struct nlmsghdr h;union {struct ifaddrmsg a;struct rtmsg r;struct fib_rule_hdr f;} body;} req={0};
  struct sockaddr_nl kernel={.nl_family=AF_NETLINK};
  req.h.nlmsg_type=(unsigned short)type;req.h.nlmsg_flags=NLM_F_REQUEST|NLM_F_DUMP;req.h.nlmsg_seq=1;
  if(type==RTM_GETADDR){req.h.nlmsg_len=NLMSG_LENGTH(sizeof req.body.a);req.body.a.ifa_family=AF_INET;}
+ else if(type==RTM_GETRULE){req.h.nlmsg_len=NLMSG_LENGTH(sizeof req.body.f);req.body.f.family=AF_INET;}
  else{req.h.nlmsg_len=NLMSG_LENGTH(sizeof req.body.r);req.body.r.rtm_family=AF_INET;}
  if(sendto(fd,&req,req.h.nlmsg_len,0,(struct sockaddr*)&kernel,sizeof kernel)!=(ssize_t)req.h.nlmsg_len)goto done;
  for(unsigned batch=0;batch<128;batch++){
@@ -101,6 +134,7 @@ static int dump(unsigned type,struct snapshot *s,int64_t end){
     ok=1;goto done;
    }
    if(type==RTM_GETADDR){if(h->nlmsg_type!=RTM_NEWADDR||!address(h,s))goto done;}
+   else if(type==RTM_GETRULE){if(h->nlmsg_type!=RTM_NEWRULE||!rule(h,s))goto done;}
    else if(h->nlmsg_type!=RTM_NEWROUTE||!route(h,s))goto done;
   }
   if(left)goto done;
@@ -118,8 +152,8 @@ static unsigned up_index(const char *name){
 }
 static int collect(const char *name,struct snapshot *s,int64_t end){
  s->index=up_index(name);
- return s->index&&dump(RTM_GETADDR,s,end)&&dump(RTM_GETROUTE,s,end)&&
-        s->addresses==1&&s->defaults==1&&up_index(name)==s->index;
+ return s->index&&dump(RTM_GETADDR,s,end)&&dump(RTM_GETROUTE,s,end)&&dump(RTM_GETRULE,s,end)&&
+        s->addresses==1&&s->defaults==1&&s->rules==7&&up_index(name)==s->index;
 }
 nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest){
  if(!name||!name[0]||strnlen(name,IFNAMSIZ)>=IFNAMSIZ||(guest!=0&&guest!=1))return NF_UPLINK_IPV4_INVALID;

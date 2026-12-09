@@ -32,7 +32,30 @@ static union packet rt(void){
 }
 static int aok(union packet *p){struct snapshot s={.index=7};return address(&p->h,&s);}
 static int rok(union packet *p){struct snapshot s={.index=7};return route(&p->h,&s);}
+static union packet policy(unsigned char table,unsigned priority){
+ union packet p={0};p.h.nlmsg_len=NLMSG_LENGTH(sizeof(struct fib_rule_hdr));
+ struct fib_rule_hdr *m=NLMSG_DATA(&p.h);m->family=AF_INET;m->table=table;m->action=FR_ACT_TO_TBL;
+ if(priority)attr(&p,FRA_PRIORITY,&priority,sizeof priority);
+ return p;
+}
+static void policy_tests(void){
+ struct snapshot s={0};
+ union packet p=policy(RT_TABLE_LOCAL,0);assert(rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);assert(rule(&p.h,&s));
+ p=policy(RT_TABLE_DEFAULT,32767);assert(rule(&p.h,&s)&&s.rules==7);
+ assert(!rule(&p.h,&s));
+ unsigned v=0;
+ s.rules=0;p=policy(RT_TABLE_MAIN,100);assert(!rule(&p.h,&s));
+ p=policy(100,32766);assert(!rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);attr(&p,FRA_FWMARK,&v,sizeof v);assert(!rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);attr(&p,FRA_SUPPRESS_PREFIXLEN,&v,sizeof v);assert(!rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);((struct fib_rule_hdr*)NLMSG_DATA(&p.h))->src_len=24;assert(!rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);attr(&p,FRA_PRIORITY,&v,sizeof v);assert(!rule(&p.h,&s));
+ p=policy(RT_TABLE_MAIN,32766);v=UINT32_MAX;attr(&p,FRA_SUPPRESS_PREFIXLEN,&v,sizeof v);assert(rule(&p.h,&s));
+ puts("PASS: canonical IPv4 policy rules and fail-closed selector/priority fixtures");
+}
 int main(int argc,char **argv){
+ policy_tests();
  union packet p=addr();assert(aok(&p));
  p=addr();p.h.nlmsg_len=NLMSG_LENGTH(sizeof(struct ifaddrmsg))-1;assert(!aok(&p));
  p=addr();unsigned bad=IFA_F_TENTATIVE;attr(&p,IFA_FLAGS,&bad,sizeof bad);assert(!aok(&p));
