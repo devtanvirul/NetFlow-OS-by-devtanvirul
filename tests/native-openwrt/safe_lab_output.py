@@ -36,6 +36,11 @@ ALLOWED = frozenset(s.encode('ascii') for s in (
     'QMP progress: other repeated early PC', 'QMP progress: known PC progress unavailable',
     'QMP progress: known PC equal backward progress', 'QMP progress: known PC unchanged counters',
     'QMP progress: known PC other counter change',
+    'QMP mode first: unavailable', 'QMP mode later: unavailable',
+    'QMP mode first: real mode', 'QMP mode later: real mode',
+    'QMP mode first: protected paging off', 'QMP mode later: protected paging off',
+    'QMP mode first: protected paging on', 'QMP mode later: protected paging on',
+    'QMP mode first: long mode active', 'QMP mode later: long mode active',
 ))
 
 def approved(line):
@@ -61,11 +66,25 @@ def exit_status(code):
 
 def self_test():
     import io
-    from vm_diagnostics import serial_classification, progress_classification
+    from vm_diagnostics import serial_classification, progress_classification, cpu_mode_classification
     if serial_classification("GNU GRUB\nBooting 'OpenWrt'\nLinux version 6.12\nsynthetic private text") != 'kernel output':
         raise SystemExit('FAIL: serial classification fixture')
     if serial_classification('synthetic private text') != 'no recognized marker':
         raise SystemExit('FAIL: serial absence fixture')
+    if serial_classification("GNU GRUB\nBoot\x1b[0ming \x1b[1m'OpenWrt'\x1b[0m") != 'bootloader handoff':
+        raise SystemExit('FAIL: ANSI handoff fixture')
+    if serial_classification("GNU GRUB\n\x1b]0;Linux version 6.12\x07") != 'bootloader menu':
+        raise SystemExit('FAIL: OSC fixture')
+    for cr0, efer, expected in (
+        ('00000010','0000000000000000','real mode'),
+        ('00000011','0000000000000000','protected paging off'),
+        ('80000011','0000000000000000','protected paging on'),
+        ('80050033','0000000000000500','long mode active'),
+    ):
+        if cpu_mode_classification(f'CR0={cr0} EFER={efer}') != expected:
+            raise SystemExit('FAIL: CPU mode fixture')
+    if cpu_mode_classification('synthetic private text') != 'unavailable':
+        raise SystemExit('FAIL: CPU mode absence fixture')
     def regs(n):
         return ('CPU#0\nEIP=0293d01e CR0=00000011 A20=1 SMM=0\n'
                 'CS =0008 00000000 ffffffff 00cf9a00 DPL=0 CS32\n'

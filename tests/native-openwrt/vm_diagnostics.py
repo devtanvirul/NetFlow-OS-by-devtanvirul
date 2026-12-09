@@ -122,10 +122,15 @@ def serial_classification(buffer):
     """Classify the most recent recognized marker, never return guest text."""
     if not isinstance(buffer, str):
         return 'unavailable'
+    # Only the tail is inspected; no guest text is ever returned or exported.
+    # Strip terminal CSI/OSC sequences before matching fixed boot markers.
     # A consumed or truncated pexpect buffer is not proof of absence.
+    buffer = buffer[-65536:]
+    buffer = re.sub(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)', '', buffer)
+    buffer = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', buffer)
     markers = (
         (r'GNU GRUB|GRUB version', 'bootloader menu'),
-        (r"Booting [\x27\x22]?OpenWrt", 'bootloader handoff'),
+        (r"Booting\s+[\x27\x22]?\s*OpenWrt", 'bootloader handoff'),
         (r'Linux version [0-9]', 'kernel output'),
         (r'Please press Enter to activate this console', 'console activation'),
     )
@@ -135,6 +140,25 @@ def serial_classification(buffer):
             if match.start() > latest[0]:
                 latest = (match.start(), label)
     return latest[1]
+
+
+def cpu_mode_classification(registers):
+    """Classify control-register state only; never emit register values."""
+    if not isinstance(registers, str):
+        return 'unavailable'
+    def field(name, width):
+        values = re.findall(r'\b'+name+r'=([0-9a-fA-F]{'+str(width)+r'})(?=\s|$)', registers)
+        return int(values[0], 16) if len(values) == 1 else None
+    cr0, efer = field('CR0', 8), field('EFER', 16)
+    if cr0 is None or efer is None:
+        return 'unavailable'
+    if not cr0 & 1:
+        return 'real mode'
+    if not cr0 & 0x80000000:
+        return 'protected paging off'
+    if efer & 0x400:
+        return 'long mode active'
+    return 'protected paging on'
 
 
 def progress_classification(first, later):
@@ -177,6 +201,8 @@ def report(path):
             if state not in ('running', 'paused', 'shutdown', 'prelaunch'):
                 state = 'other'
             print('QMP state: ' + state, flush=True)
+            print('QMP mode first: '+cpu_mode_classification(result.get('registers')), flush=True)
+            print('QMP mode later: '+cpu_mode_classification(result.get('registers_later')), flush=True)
             print('QMP progress: '+progress_classification(result.get('registers'),
                   result.get('registers_later')), flush=True)
     except (OSError, ValueError, EOFError, TypeError, AttributeError):
