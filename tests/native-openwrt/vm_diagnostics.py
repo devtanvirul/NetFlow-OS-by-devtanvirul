@@ -47,7 +47,7 @@ def instruction_bytes(reply, pc):
     return data.hex()
 
 
-def snapshot(sock, timeout=3):
+def snapshot(sock, timeout=3, include_instruction=True):
     end = time.monotonic() + timeout
     buf = bytearray()
     received = 0
@@ -108,7 +108,7 @@ def snapshot(sock, timeout=3):
     # Diagnostic only after the original console timeout. Two stable samples
     # must agree; the guest keeps running, so bytes are best-effort evidence.
     pc = low_ram_pc(registers)
-    if pc is not None and pc == low_ram_pc(result.get('registers_later')):
+    if include_instruction and pc is not None and pc == low_ram_pc(result.get('registers_later')):
         try:
             raw = query('instruction_bytes', 'human-monitor-command',
                         {'command-line': f'xp /16bx 0x{pc:08x}'})
@@ -119,21 +119,22 @@ def snapshot(sock, timeout=3):
     return result
 
 def report(path):
+    """Public CI: fixed classifications only, no candidate memory reads."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(1)
             sock.connect(str(path))
-            result = snapshot(sock)
-            print('QEMU read-only status:', result['status'], flush=True)
-            print('QEMU CPU registers:', str(result['registers'])[:6000], flush=True)
-            if 'registers_later' in result:
-                print('QEMU CPU registers later (elapsed ms):', result['sample_elapsed_ms'],
-                      str(result['registers_later'])[:6000], flush=True)
+            result = snapshot(sock, include_instruction=False)
+            status = result.get('status')
+            state = status.get('status') if isinstance(status, dict) else None
+            if state not in ('running', 'paused', 'shutdown', 'prelaunch'):
+                state = 'other'
+            print('QMP state: ' + state, flush=True)
+            first = low_ram_pc(result.get('registers'))
+            later = low_ram_pc(result.get('registers_later'))
+            if first == later == 0x0293d01e:
+                print('QMP early boot: known repeated PC', flush=True)
             else:
-                print('QMP second sample unavailable:', result['second_sample_error'], flush=True)
-            if 'instruction_sample' in result:
-                print('QEMU candidate instruction bytes (running guest):', result['instruction_sample'], flush=True)
-            elif 'instruction_sample_error' in result:
-                print('QMP instruction sample unavailable:', result['instruction_sample_error'], flush=True)
-    except (OSError, ValueError, EOFError, TypeError, AttributeError) as exc:
-        print('QMP diagnostic unavailable:', type(exc).__name__, flush=True)
+                print('QMP early boot: other or unavailable', flush=True)
+    except (OSError, ValueError, EOFError, TypeError, AttributeError):
+        print('QMP diagnostic unavailable', flush=True)

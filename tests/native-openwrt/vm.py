@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as t:
             q.sendline('printf "\\nNF_%s\\n" CONSOLE_READY')
             if q.expect([r'\r*\nNF_CONSOLE_READY\r*\n',pexpect.TIMEOUT],timeout=10)==0:
                 return
-        print('Console synchronization last fragment:',q.before[-1600:],flush=True)
+        print('FAIL: guest console synchronization',flush=True)
         raise RuntimeError('guest console did not accept synchronization probe')
     def command(cmd):
         # Echoed command cannot match the split sentinel until execution completes.
@@ -103,8 +103,7 @@ with tempfile.TemporaryDirectory() as t:
                 if line.startswith(('PASS:','MEASURE:', 'MemTotal:', 'MemAvailable:', 'MemFree:', 'Filesystem', '/dev/')) or __import__('re').fullmatch(r'\d+ \d+',line.strip()):
                     print(line,flush=True)
         if q.match.group(1)!='0':
-            # Fixed diagnostics only; guest fixture credentials never printed.
-            print(q.before[-2400:])
+            print('FAIL: guest assertion',flush=True)
             raise RuntimeError('guest assertion failed')
     def boot_id():
         q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
@@ -141,12 +140,8 @@ with tempfile.TemporaryDirectory() as t:
             command('sh /root/stack-guest.sh check')
             print('PASS: actual integrated native musl openNDS/procd/fw4/uhttpd boot and restart',flush=True)
     except pexpect.TIMEOUT:
-        print('QEMU console timeout; machine:',machine,'last console fragment:',q.before[-1600:])
-        if reset_log.exists():
-            with reset_log.open('rb') as debug:
-                debug.seek(max(0,reset_log.stat().st_size-4096))
-                print('QEMU reset diagnostics:',debug.read(4096).decode('utf-8','replace'),flush=True)
+        print('FAIL: QEMU console timeout',flush=True)
         qmp_report(qmp_path)
-        raise
+        raise SystemExit(1) from None
     finally:
         q.close(force=True)
