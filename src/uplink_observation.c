@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE
 #include "uplink_observation.h"
 #include <arpa/inet.h>
+#include <errno.h>
 #include <linux/netlink.h>
 #include <linux/fib_rules.h>
 #include <linux/rtnetlink.h>
@@ -169,4 +170,45 @@ nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest){
  char local[INET_ADDRSTRLEN],gateway[INET_ADDRSTRLEN];
  if(!inet_ntop(AF_INET,&b.local,local,sizeof local)||!inet_ntop(AF_INET,&b.gateway,gateway,sizeof gateway))return NF_UPLINK_IPV4_INVALID;
  return nf_config_check_uplink_ipv4(local,(int)b.prefix,gateway,guest);
+}
+
+/* Fixed fresh-install address topology; not proof of bridge membership,
+ * actual DHCP lease origin, netifd state or management reachability. */
+static int local_ready(const char *name,const char *expected,struct snapshot *s,int64_t end){
+ struct in_addr want;
+ s->index=up_index(name);
+ return s->index&&inet_pton(AF_INET,expected,&want)==1&&
+        dump(RTM_GETADDR,s,end)&&s->addresses==1&&s->prefix==24&&
+        s->local.s_addr==want.s_addr&&up_index(name)==s->index;
+}
+static int guest_absent(void){
+ errno=0;
+ return !if_nametoindex("br-guest")&&(errno==ENODEV||errno==ENXIO);
+}
+static int collect_wired(int guest,struct snapshot s[4],int64_t end){
+ char local[INET_ADDRSTRLEN],gateway[INET_ADDRSTRLEN];
+ if(!collect("wan",&s[0],end)||
+    !inet_ntop(AF_INET,&s[0].local,local,sizeof local)||
+    !inet_ntop(AF_INET,&s[0].gateway,gateway,sizeof gateway)||
+    nf_config_check_uplink_ipv4(local,(int)s[0].prefix,gateway,guest)!=NF_UPLINK_IPV4_CLEAR||
+    !local_ready("br-lan","192.168.1.1",&s[1],end)||
+    !local_ready("br-subscriber","10.77.30.1",&s[2],end))return 0;
+ if(guest){
+  if(!local_ready("br-guest","10.77.31.1",&s[3],end))return 0;
+ }else if(!guest_absent())return 0;
+ for(unsigned i=0;i<3u+(unsigned)guest;i++)
+  for(unsigned j=0;j<i;j++)if(s[i].index==s[j].index)return 0;
+ return 1;
+}
+int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms){
+ if(guest!=0&&guest!=1)return 0;
+ int64_t start=millis();if(start<0||end_ms<=start)return 0;
+ if(end_ms-start>1500)end_ms=start+1500;
+ struct snapshot a[4]={{0}},b[4]={{0}};
+ if(!collect_wired(guest,a,end_ms)||!collect_wired(guest,b,end_ms))return 0;
+ for(unsigned i=0;i<3u+(unsigned)guest;i++)
+  if(a[i].index!=b[i].index||a[i].prefix!=b[i].prefix||
+     a[i].local.s_addr!=b[i].local.s_addr||a[i].gateway.s_addr!=b[i].gateway.s_addr)return 0;
+ int64_t finish=millis();
+ return finish>=start&&finish<end_ms;
 }

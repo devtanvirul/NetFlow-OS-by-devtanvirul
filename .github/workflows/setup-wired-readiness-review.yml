@@ -1,0 +1,24 @@
+name: NetFlow wired topology address readiness
+on:
+  push:
+    branches: [setup-wired-readiness-review]
+    paths:
+      - 'src/uplink_observation.c'
+      - 'src/uplink_observation.h'
+      - 'tests/native-openwrt/wired_readiness.py'
+      - '.github/workflows/setup-wired-readiness-review.yml'
+permissions:
+  contents: read
+jobs:
+  wired-readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict real isolated wired topology observation
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc src/uplink_observation.c src/netconfig.c -o "$RUNNER_TEMP/wired.so"
+          sudo unshare --net -- python3 tests/native-openwrt/wired_readiness.py "$RUNNER_TEMP/wired.so"
