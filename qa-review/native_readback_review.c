@@ -11,6 +11,9 @@
 #include "dhcp_identity.h"
 #include "dhcp_dns_observe.h"
 #include "nds_config_review.h"
+#ifdef NF_NATIVE_READBACK_DIAGNOSTIC
+#include "native_link_sample.h"
+#endif
 #include "nds_absence_review.h"
 #include "network_policy_review.h"
 #include <errno.h>
@@ -28,7 +31,7 @@
 #include <time.h>
 #include <unistd.h>
 #define NF_CAPTURE_MAX 262144u
-typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB,READ_NETWORK,READ_FW_CONFIG,READ_DHCP_CONFIG,READ_WWAN } read_op;
+typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB,READ_NETWORK,READ_FW_CONFIG,READ_DHCP_CONFIG,READ_WWAN,READ_WIRELESS } read_op;
 static int64_t ms(void){
  struct timespec t;
  if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
@@ -58,7 +61,8 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  char *const fwconfig[]={"/sbin/uci","-q","show","firewall",NULL};
  char *const dhcpconfig[]={"/sbin/uci","-q","show","dhcp",NULL};
  char *const wwan[]={"/bin/ubus","call","network.interface.wwan","status",NULL};
- char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:op==READ_NETWORK?network:op==READ_FW_CONFIG?fwconfig:op==READ_DHCP_CONFIG?dhcpconfig:op==READ_WWAN?wwan:ctl;
+ char *const wireless[]={"/bin/ubus","call","network.wireless","status",NULL};
+ char *const *argv=op==READ_WIRELESS?wireless:op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:op==READ_NETWORK?network:op==READ_FW_CONFIG?fwconfig:op==READ_DHCP_CONFIG?dhcpconfig:op==READ_WWAN?wwan:ctl;
  char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  pid_t parent=getpid(),pid=fork();
  if(!pid){
@@ -266,6 +270,29 @@ int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
 }
 
 #ifdef NF_NATIVE_READBACK_DIAGNOSTIC
+static int wireless_map(nf_uplink mode,int guest,nf_wireless_map *out,int64_t end){
+ char *buf=malloc(65537);if(!buf)return 0;
+ size_t n;
+ int ok=capture(READ_WIRELESS,buf,65537,&n,end)&&nf_wireless_map_parse(buf,n,mode,guest,out);
+ volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
+ free(buf);return ok&&before(end);
+}
+/* Cross-check reported wireless names against sampled kernel radio links,
+ * exact managed bridge membership, netifd uplink and kernel addresses.
+ * PPP type/session presence is supplemental, not channel ownership.
+ * No claim of actual authenticated WISP association or PPP session binding. */
+int nf_native_topology_sample(nf_uplink mode,int guest,int64_t end){
+ nf_wireless_map a,b;
+ if(!wireless_map(mode,guest,&a,end)||!nf_wireless_links_sample(&a,mode,guest,end))return 0;
+ const char *device=mode==NF_WISP_DHCP?a.station:mode==NF_WIRED_PPPOE?"pppoe-wan":"wan";
+ nf_bridge_member members[6];unsigned n=guest?6:4;
+ for(unsigned i=0;i<n;i++)members[i]=(nf_bridge_member){a.ap[i],(nf_bridge_zone)(1+i/2)};
+ return (mode!=NF_WIRED_PPPOE||nf_pppoe_link_sample(end))&&
+  nf_native_mode_policy_observe(mode,device,guest,members,n,end)&&
+  wireless_map(mode,guest,&b,end)&&!memcmp(&a,&b,sizeof a)&&
+  nf_wireless_links_sample(&b,mode,guest,end)&&
+  (mode!=NF_WIRED_PPPOE||nf_pppoe_link_sample(end))&&before(end);
+}
 /* Actual sampled services, never a substitute for loaded config/packets,
  * continuous ownership, stock IPv6/odhcpd or end-to-end proof. */
 int nf_native_dns_sample(nf_uplink mode,int guest,int64_t end){

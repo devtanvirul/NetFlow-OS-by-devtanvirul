@@ -1,0 +1,26 @@
+name: NetFlow native uplink topology batch
+on:
+  push:
+    branches: [setup-native-uplink-batch-review]
+permissions:
+  contents: read
+jobs:
+  uplink-batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev iproute2 util-linux
+      - name: Verify wireless mapping and real kernel negative controls
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc -Iqa-review qa-review/native_link_sample.c -ljson-c -o "$RUNNER_TEMP/links.so"
+          sudo unshare --net -- python3 tests/native-openwrt/native_link_sample.py "$RUNNER_TEMP/links.so"
+      - name: Compile changed staged diagnostic
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/native-network-evidence

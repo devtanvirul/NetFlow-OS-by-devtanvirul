@@ -40,10 +40,8 @@ static int sample_native(void *opaque,const char *data,size_t len){
  native_sample *s=opaque;nf_snapshot_profile p;
  s->profile=nf_snapshot_profile_parse(data,len,&p);
  if(!s->profile)return 1; /* valid binding, unsupported profile */
- /* PPP device is fixed by logical WAN profile, not authenticated PPP
-  * provenance. WISP station is not guessed; network remains unobserved. */
- if(p.mode!=NF_WISP_DHCP)
-  s->network=nf_native_mode_network_observe(p.mode,p.mode==NF_WIRED_PPPOE?"pppoe-wan":"wan",p.guest,s->end)==1;
+ /* No guessed station name; use repeated native wireless/bridge samples. */
+ s->network=nf_native_topology_sample(p.mode,p.guest,s->end)==1;
  s->dns=nf_native_dns_sample(p.mode,p.guest,s->end)==1;
  s->nds=nf_native_nds_sample(s->end)==1;
  s->firewall=observe_fw4(&s->end)==1;

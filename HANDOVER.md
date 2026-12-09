@@ -1,3 +1,12 @@
+## Native uplink topology batch — 2026-12-09
+
+- Previous 4bc3da7421b1c5fce7b5e35837b97e918e2bbd8a run 48282488342/job 148228437792 SUCCESS: isolated exact installed L3/L2 guard rules/negative controls, actual SQLite durable ack failure/idempotent retry, staged recovery watchdog and diagnostic compile. Not integrated stock runtime.
+- Batch: (1) fixed native wireless status capture and strict generated two-radio AP/STA to logical network mapping; (2) sampled actual kernel radio link identity/type/carrier and PPP link type/flags plus single stable procfs WAN PPPoE session inventory; (3) packaged topology sample combines mapping, bridge membership, netifd/kernel uplink/pool checks for DHCP/PPPoE/WISP with repeated readback; (4) snapshot-derived pending diagnostic now uses this provider instead of guessing WISP or omitting bridge evidence. No activation, no scope expansion. No raw configuration/SSID/session data logged.
+- Source references for narrow parser: OpenWrt wireless status fields in https://lists.infradead.org/pipermail/lede-commits/2025-August/026554.html and Linux drivers/net/ppp/pppoe.c procfs format. Pinned actual stock schema and positive radio/PPP hardware evidence remain unqualified. Kernel PPP link and sole WAN session are not an exact PPP channel/pppd binding; sysfs radio link is not authenticated station association. Wireless snapshot SSID, radio mapping, DSA/VLAN, loaded security, full DHCP and IPv6 remain open.
+- Combined targeted CI pending: six synthetic wireless maps, PPPoE inventory parser, actual isolated dummy link rejection, changed staged diagnostic compile. No repeat of previous guard/audit tests. Native setup apply/recovery and all remaining release gates, private QA retention, integrated warm reboot, spare Cudy and exact build approval remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Native recovery security batch — 2026-12-09
 
 - Exact 31a0a47d8983c6627fa070c17956ed0e99bef7fd run 48281459836/job 148224847812 terminal SUCCESS: six strict snapshot profiles, unsupported and ambiguous config rejection, observed same-byte active/durable snapshot/marker replacement rejection, staged diagnostic compile and inert CLI.
