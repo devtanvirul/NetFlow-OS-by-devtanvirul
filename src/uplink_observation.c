@@ -87,8 +87,11 @@ static int rule(const struct nlmsghdr *h,struct snapshot *s){
   switch(a->rta_type){
    case FRA_TABLE:bit=1;if(!copy_attr(a,&v,sizeof v)||v!=table)return 0;break;
    case FRA_PRIORITY:bit=2;if(!copy_attr(a,&priority,sizeof priority))return 0;break;
-   case FRA_PROTOCOL:bit=4;if(!copy_attr(a,&protocol,sizeof protocol)||
-        (protocol!=RTPROT_KERNEL&&protocol!=RTPROT_BOOT&&protocol!=RTPROT_UNSPEC))return 0;break;
+   case FRA_PROTOCOL:
+    bit=4;
+    if(!copy_attr(a,&protocol,sizeof protocol)||
+       (protocol!=RTPROT_KERNEL&&protocol!=RTPROT_BOOT&&protocol!=RTPROT_UNSPEC))return 0;
+    break;
    case FRA_SUPPRESS_PREFIXLEN:bit=8;if(!copy_attr(a,&v,sizeof v)||v!=UINT32_MAX)return 0;break;
    case FRA_SUPPRESS_IFGROUP:bit=16;if(!copy_attr(a,&v,sizeof v)||v!=UINT32_MAX)return 0;break;
    default:return 0;
