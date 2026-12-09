@@ -1,0 +1,26 @@
+name: NetFlow fixed native readback review
+on:
+  push:
+    branches: [setup-native-readback-review]
+    paths:
+      - 'qa-review/native_readback_review.*'
+      - 'tests/test_native_readback_review.c'
+      - '.github/workflows/setup-native-readback-review.yml'
+permissions:
+  contents: read
+jobs:
+  readback-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only JSON development dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev
+      - name: Compile native readback and run isolated re-exec fixture
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NATIVE_READBACK_REVIEW -Iqa-review -c qa-review/native_readback_review.c -o "$RUNNER_TEMP/native.o"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NATIVE_READBACK_REVIEW -DNF_NATIVE_READBACK_FIXTURE -Iqa-review tests/test_native_readback_review.c qa-review/native_readback_review.c qa-review/nft_guard_review.c qa-review/service_inventory_review.c -ljson-c -o "$RUNNER_TEMP/readback"
+          "$RUNNER_TEMP/readback"
