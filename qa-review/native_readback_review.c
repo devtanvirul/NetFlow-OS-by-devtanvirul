@@ -114,6 +114,15 @@ int nf_native_guard_observe(nf_nft_guard_inventory *out,int64_t end_ms){
  if(!ok)out->nds_present=0;
  free(buf);return ok;
 }
+/* Exact empty-heartbeat fw4 prefix, without a topology-guard claim. */
+int nf_native_fw4_policy_observe(int64_t end_ms){
+ char *buf=malloc(NF_CAPTURE_MAX+1);
+ if(!buf)return 0;
+ size_t n;
+ int ok=capture(READ_NFT,buf,NF_CAPTURE_MAX+1,&n,end_ms)&&
+        nf_fw4_policy_parse(buf,n)&&before(end_ms);
+ free(buf);return ok;
+}
 /* Guard and policy must be in the same captured snapshot. */
 int nf_native_fw4_postreload_observe(int64_t end_ms){
  char *buf=malloc(NF_CAPTURE_MAX+1);

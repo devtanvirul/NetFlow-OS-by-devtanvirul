@@ -104,6 +104,11 @@ int nf_live_confirm_owned_review(int journal,int active,int64_t now,const char *
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);
+/* Read-only binding to an owned pending transaction. Caller holds exclusive
+ * journal lock throughout observation; no receipt sync or mutation.
+ * Returns 1 only for exact active bytes and nonempty owned marker. No
+ * expiry or activation authorization; prior recovery may occur after expiry. */
+int nf_live_owned_pending_matches(int journal,int active,int next,unsigned *scope);
 /* Installed recovery: exact prior/next snapshot binding under caller lock
  * and established guard, only firewall may be rewritten. Unrelated or
  * unknown active changes leave pending intact. Legacy APIs unchanged. */

@@ -357,6 +357,21 @@ int nf_live_next_matches(int journal,int active){
  return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
         change_scope(journal,active,"next.","",&mask)&&mask==0;
 }
+int nf_live_owned_pending_matches(int journal,int active,int next,unsigned *scope){
+ if(!scope)return 0;
+ *scope=0;
+ int64_t deadline;char id[65],owner[65];
+ unsigned changed;
+ struct stat st;
+ if((next!=0&&next!=1)||!live_distinct(journal,active)||
+    live_pending_id(journal,&deadline,id,owner)!=1||
+    !valid_tx_id(id)||!valid_tx_id(owner)||
+    !fstatat(journal,"live.confirmed",&st,AT_SYMLINK_NOFOLLOW)||errno!=ENOENT||
+    !fstatat(journal,"live.rolledback",&st,AT_SYMLINK_NOFOLLOW)||errno!=ENOENT||
+    !nf_live_pending_scope(journal,&changed)||!changed||
+    !(next?nf_live_next_matches(journal,active):nf_live_prior_matches(journal,active)))return 0;
+ *scope=changed;return 1;
+}
 /* Installed firewall-only recovery: exact snapshot binding and no writes
  * to the four unrelated configuration files. Caller holds the writer lock
  * and has established the existing firewall forwarding guard. An unrelated

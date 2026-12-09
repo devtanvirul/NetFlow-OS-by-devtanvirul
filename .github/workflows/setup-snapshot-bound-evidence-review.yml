@@ -1,0 +1,23 @@
+name: NetFlow snapshot-bound native diagnostic review
+on:
+  push:
+    branches: [setup-snapshot-bound-evidence-review]
+permissions:
+  contents: read
+jobs:
+  snapshot-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only compiler dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libssl-dev libsqlite3-dev
+      - name: Verify disposable journal binding and compile changed staged binary
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_pending_evidence.c src/config_journal.c -o "$RUNNER_TEMP/bind"
+          "$RUNNER_TEMP/bind"
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/native-network-evidence

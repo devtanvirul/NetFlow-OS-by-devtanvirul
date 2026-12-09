@@ -1,3 +1,11 @@
+## Snapshot-bound native diagnostic — 2026-12-09
+
+- Exact 242ffeada6d82947c1cea132adfbdf8a8086f0c9 run 48279826506/job 148219122380 terminal SUCCESS: actual isolated routed IPv6 boundary packets deny subscriber with either heartbeat, guest/admin isolation and unrelated WAN positive controls. Static synthetic neighbors; not native NDP/L2/dual-stack qualification. Prior 48279514581 overall FAILURE preserved; ordered readback subtests PASS.
+- New actual packaged root-only diagnostic --pending-prior/--pending-next: fixed paths, nonblocking journal lock, exact owned pending prior/next active byte match before and after actual fw4 empty-heartbeat prefix and offload config observation; only firewall scope; aggregate boolean, activation_ready=false. No file write, receipt ack, guard open or setup apply. Trusted profile derivation, topology scope, actual integrated runtime and continuous containment remain unqualified. New disposable journal binding test and changed staged binary host compile pending.
+- Next verify exact new CI, then trusted profile derivation and real native providers. No repeat IPv6 packet test. Full IPv6 billing/portal, RA/DHCPv6/NDP/PD, PPPoE/WISP, warm reboot, private QA retention and spare Cudy remain open. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## IPv6 isolated packet fixture correction — 2026-12-09
 
 - Exact source 61ef3fb196a8a64a34ee17d014a929343bc8cd6e run 48279514581/job 148218007633 terminal FAILURE. Actual ordered fw4 readback, preceding accept/missing/reordered rule rejection and mandatory IPv6 boundary rules all PASS. Packet test failed on first unfiltered subscriber-to-WAN positive baseline, before nft policy installation; no packet enforcement PASS claimed. Root cause not established.
