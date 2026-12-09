@@ -125,6 +125,16 @@ int nf_native_fw4_policy_observe(int64_t end_ms){
         nf_fw4_policy_parse(buf,n)&&before(end_ms);
  free(buf);return ok;
 }
+/* Same native snapshot for installed fixed guard and (when requested)
+ * exact empty-heartbeat fw4 policy. No topology or continuous proof. */
+int nf_native_tx_guard_observe(int require_fw4,int64_t end_ms){
+ if(require_fw4!=0&&require_fw4!=1)return 0;
+ char *buf=malloc(NF_CAPTURE_MAX+1);if(!buf)return 0;
+ size_t n;
+ int ok=capture(READ_NFT,buf,NF_CAPTURE_MAX+1,&n,end_ms)&&
+  nf_tx_guard_policy_parse(buf,n)&&(!require_fw4||nf_fw4_policy_parse(buf,n))&&before(end_ms);
+ free(buf);return ok;
+}
 /* Guard and policy must be in the same captured snapshot. */
 int nf_native_fw4_postreload_observe(int64_t end_ms){
  char *buf=malloc(NF_CAPTURE_MAX+1);

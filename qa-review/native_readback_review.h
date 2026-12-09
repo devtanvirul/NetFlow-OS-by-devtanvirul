@@ -19,6 +19,7 @@ int nf_native_nds_control_ready(int64_t end_ms);
 int nf_native_fw4_postreload_observe(int64_t end_ms);
 /* Exact prefix and empty heartbeat only; does not prove containment. */
 int nf_native_fw4_policy_observe(int64_t end_ms);
+int nf_native_tx_guard_observe(int require_fw4,int64_t end_ms);
 /* Compare two netifd status captures with validated kernel WAN topology.
  * Still requires independently qualified live DHCP client/lease freshness. */
 int nf_native_wired_status(int guest,int64_t end_ms);

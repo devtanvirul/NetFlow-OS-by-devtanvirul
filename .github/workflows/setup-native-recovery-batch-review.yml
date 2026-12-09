@@ -1,0 +1,28 @@
+name: NetFlow native recovery security batch
+on:
+  push:
+    branches: [setup-native-recovery-batch-review]
+permissions:
+  contents: read
+jobs:
+  recovery-batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libsqlite3-dev nftables iproute2 util-linux
+      - name: Actual isolated guard and affected durable audit
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/fw4_policy_review.c -ljson-c -o "$RUNNER_TEMP/guard.so"
+          sudo unshare --net -- python3 tests/native-openwrt/tx_guard_policy.py "$RUNNER_TEMP/guard.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_receipt_audit.c src/config_journal.c -lsqlite3 -o "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit"
+      - name: Compile affected staged binaries
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/tx-watchdog out/native-network-evidence

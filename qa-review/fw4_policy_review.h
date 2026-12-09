@@ -10,4 +10,6 @@
  * hardware offload, ongoing containment or authenticated connectivity.
  * A populated heartbeat is outside this narrow post-reload profile. */
 int nf_fw4_policy_parse(const char *text,size_t len);
+/* Exact installed fixed L3/L2 transaction guard; sampled only. */
+int nf_tx_guard_policy_parse(const char *text,size_t len);
 #endif

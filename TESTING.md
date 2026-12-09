@@ -1,3 +1,12 @@
+## Native recovery security batch — 2026-12-09
+
+- Exact 31a0a47d8983c6627fa070c17956ed0e99bef7fd run 48281459836/job 148224847812 terminal SUCCESS: six strict snapshot profiles, unsupported and ambiguous config rejection, observed same-byte active/durable snapshot/marker replacement rejection, staged diagnostic compile and inert CLI.
+- New batch (1) exact installed L3/L2 transaction guard readback including rule ordering, priority and variable counters; (2) native same-snapshot guard plus empty-heartbeat fw4 health, with explicit offload config and repeated readback; (3) actual staged non-lab watchdog close/reload/terminal health uses the fixed root-only diagnostic, not mere set existence, no recursive journal lock; (4) durable SQLite terminal audit rechecks exact receipt snapshot and health before acknowledgement, preserving receipt on failure and idempotent retry. Existing lab compile path intentionally unchanged. No new setup apply, no activation marker or scope expansion.
+- Combined affected CI: isolated nft actual guard, disposable SQLite acknowledgement failure/retry and staged watchdog/diagnostic compile. Pending; no new PASS. Empty heartbeat requirement intentionally conservative; may remain closed when runtime heartbeat is populated. No proof of live stock fw4 full policy, continuous containment, actual packaged OpenWrt recovery or complete topology/service integration.
+- Next verify exact CI; remaining real native provider and topology/setup integration, IPv6 billing/portal, PPPoE/WISP provenance, private QA retention, integrated warm reboot and spare target. No firmware/SDK/QEMU, production access, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Native profile and service diagnostic batch — 2026-12-09
 
 - Previous exact f90de316ee019d13faa8a0ba3a3b019ae90adcb9 run 48280501047/job 148221472230 SUCCESS: owned prior/next binding, drift/ownerless/topology rejection and staged diagnostic host compilation.

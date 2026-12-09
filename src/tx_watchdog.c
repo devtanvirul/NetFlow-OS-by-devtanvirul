@@ -34,16 +34,19 @@ static int pending(int j){
  if(!fstatat(j,"live.pending",&s,AT_SYMLINK_NOFOLLOW))return 1;
  return errno==ENOENT?0:-1;
 }
-static int reconcile_receipt(int state,int j){
+static int reconcile_receipt_checked(int state,int j,nf_reload_fn before_ack,void *ctx){
  char id[65];int result=nf_live_receipt(j,id);
  if(result==0)return 1;
  if(result<0||!private_file(state,"netflow.sqlite"))return 0;
  sqlite3 *db=NULL;int ok=0;
  if(sqlite3_open_v2("/etc/netflow/netflow.sqlite",&db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_NOFOLLOW,NULL)==SQLITE_OK)
-  ok=nf_receipt_audit_reconcile(db,j,time(NULL),0);
+  ok=nf_receipt_audit_reconcile_checked(db,j,time(NULL),0,before_ack,ctx);
  if(db)sqlite3_close(db);
  return ok;
 }
+#ifdef NF_NATIVE_UCI_LAB
+static int reconcile_receipt(int state,int j){return reconcile_receipt_checked(state,j,NULL,NULL);}
+#endif
 static int64_t now(void){struct timespec t;return clock_gettime(CLOCK_MONOTONIC,&t)?-1:t.tv_sec;}
 static int run_fixed_arg(const char *verb,const char *stage){
  (void)stage;
@@ -53,7 +56,13 @@ static int run_fixed_arg(const char *verb,const char *stage){
   if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||clearenv()||
      setenv("PATH","/usr/sbin:/usr/bin:/sbin:/bin",1)||setenv("LC_ALL","C",1))_exit(127);
   if(!strcmp(verb,"reload"))execl("/sbin/fw4","fw4","reload",(char*)0);
+#ifdef NF_NATIVE_UCI_LAB
   else if(!strcmp(verb,"check"))execl("/usr/sbin/nft","nft","list","set","inet","fw4","nf_alive",(char*)0);
+#else
+  else if(!strcmp(verb,"check")||!strcmp(verb,"guard-check"))
+   execl("/usr/libexec/netflow-candidate/native-network-evidence","native-network-evidence",
+         !strcmp(verb,"check")?"--recovery-health":"--recovery-guard",(char*)0);
+#endif
 #ifdef NF_NATIVE_UCI_LAB
   else if(!strcmp(verb,"validate-stage")&&stage){
    /* Read-only actual UCI parse of each fixed private file; use a new empty
@@ -93,21 +102,44 @@ static int run_fixed_arg(const char *verb,const char *stage){
  return 0;
 }
 static int run_fixed(const char *verb){return run_fixed_arg(verb,NULL);}
-static int close_guard(void *unused){(void)unused;return run_fixed("close");}
-typedef struct {int state,journal;} terminal_ctx;
+static int close_guard(void *unused){
+ (void)unused;
+#ifdef NF_NATIVE_UCI_LAB
+ return run_fixed("close");
+#else
+ return run_fixed("close")&&run_fixed("guard-check");
+#endif
+}
+typedef struct {int state,journal,active;} terminal_ctx;
 static int terminal_health(void *unused){(void)unused;return run_fixed("check");}
+#ifndef NF_NATIVE_UCI_LAB
+static int terminal_before_ack(void *opaque){
+ terminal_ctx *c=opaque;char id[65];
+ int result=nf_live_receipt(c->journal,id);
+ return result>0&&nf_live_firewall_receipt_matches(c->journal,c->active,result)&&
+        terminal_health(c)&&nf_live_firewall_receipt_matches(c->journal,c->active,result);
+}
+#endif
 static int terminal_audit(void *opaque){
- terminal_ctx *c=opaque;return reconcile_receipt(c->state,c->journal);
+ terminal_ctx *c=opaque;
+#ifdef NF_NATIVE_UCI_LAB
+ return reconcile_receipt(c->state,c->journal);
+#else
+ return reconcile_receipt_checked(c->state,c->journal,terminal_before_ack,c);
+#endif
 }
 static int terminal_open(void *unused){(void)unused;return run_fixed("open");}
 static int finish_guarded(int state,int j,int l){
- terminal_ctx c={state,j};
+ terminal_ctx c={state,j,l};
  return nf_tx_firewall_finish(j,l,close_guard,terminal_health,terminal_audit,terminal_open,&c);
 }
 static int reload(void *unused){
  (void)unused;
 #ifdef NF_NATIVE_UCI_LAB
  if(access("/etc/netflow/uci-journal/.fixture-reload-failure",F_OK)==0)return 0;
+#endif
+ #ifndef NF_NATIVE_UCI_LAB
+ if(!run_fixed("guard-check"))return 0;
 #endif
  return run_fixed("reload")&&run_fixed("check");
 }
@@ -223,7 +255,7 @@ int main(int argc,char **argv){
  if(argc==2&&!strcmp(argv[1],"boot-guard")){
   /* Serialize guard lifecycle with publication, recovery and confirmation. */
   if(flock(j,LOCK_EX))return 1;
-  return run_fixed("close")?0:1;
+  return close_guard(NULL)?0:1;
  }
  if(argc==2&&!strcmp(argv[1],"watch")){
   int w=openat(j,"watch.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);
@@ -234,7 +266,7 @@ int main(int argc,char **argv){
     * READY until startup recovery succeeds. Unlock between attempts. */
    int rc;
    int p=pending(j);
-   if(!ready)rc=run_fixed("close")&&p>=0&&
+   if(!ready)rc=close_guard(NULL)&&p>=0&&
       nf_live_firewall_recover(j,l,reload,NULL)&&finish_guarded(state,j,l)?0:-1;
    else {
     rc=nf_tx_firewall_poll(j,l,p,now,close_guard,reload,NULL);

@@ -19,7 +19,7 @@ static inline int nf_receipt_audit_budget(void *ctx){
  * This is a terminal configuration decision, not an HTTP request outcome.
  * Never infer success from an intent alone or expose the session digest.
  * Caller holds exclusive journal lock; DB acquisition is bounded. */
-static inline int nf_receipt_audit_reconcile(sqlite3 *db,int j,int64_t wall,int strict){
+static inline int nf_receipt_audit_reconcile_checked(sqlite3 *db,int j,int64_t wall,int strict,nf_reload_fn before_ack,void *ctx){
  char id[65];int result=nf_live_receipt(j,id);
  if(result==0)return 1;
  if(result<0||!db||!sqlite3_get_autocommit(db)||(strict!=0&&strict!=1))return 0;
@@ -61,10 +61,15 @@ static inline int nf_receipt_audit_reconcile(sqlite3 *db,int j,int64_t wall,int 
  sqlite3_finalize(s);s=NULL;
  sqlite3_progress_handler(db,0,NULL,NULL);
  if(sqlite3_exec(db,"COMMIT",NULL,NULL,NULL)!=SQLITE_OK)goto done;
- ok=nf_live_receipt_ack(j,id,result);
+ /* DB row is already durable. A failed final check leaves the receipt
+  * for an idempotent retry; do not erase the decision marker. */
+ ok=(!before_ack||before_ack(ctx)==1)&&nf_live_receipt_ack(j,id,result);
  done:
  sqlite3_finalize(s);sqlite3_progress_handler(db,0,NULL,NULL);
  if(!sqlite3_get_autocommit(db))sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);
  return ok;
+}
+static inline int nf_receipt_audit_reconcile(sqlite3 *db,int j,int64_t wall,int strict){
+ return nf_receipt_audit_reconcile_checked(db,j,wall,strict,NULL,NULL);
 }
 #endif

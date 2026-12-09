@@ -113,3 +113,72 @@ int nf_fw4_policy_parse(const char *text,size_t len){
  ok=meta==1&&table==1&&set==1&&chains==3&&ni==8&&nf==sizeof forward/sizeof forward[0];
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }
+
+/* Fixed installed transaction guard (not the all-topology guard).
+ * Counters vary at runtime; exact rule expressions and chain metadata do not. */
+static int tx_guard_kind(json_object *o,const char *field){
+ if(eq(o,field,"nf_tx_guard"))return eq(o,"family","inet")?1:-1;
+ if(eq(o,field,"nf_tx_guard_l2"))return eq(o,"family","bridge")?2:-1;
+ return 0;
+}
+static int guard_rule(json_object *o,unsigned g,unsigned index){
+ const char *const names[]={"family","table","chain","handle","expr"};
+ json_object *e=NULL,*want=NULL,*ctr=NULL,*packets=NULL,*bytes=NULL;
+ if(!allowed(o,names,5)||!eq(o,"chain","forward")||
+    !json_object_object_get_ex(o,"expr",&e)||!json_object_is_type(e,json_type_array)||
+    json_object_array_length(e)!=3)return 0;
+ const char *const matches[]={M("iifname","==","br-subscriber"),M("oifname","==","br-subscriber"),
+                              M("ibrname","==","br-subscriber"),M("obrname","==","br-subscriber")};
+ want=json_tokener_parse(matches[(g==2?2:0)+index]);
+ int ok=want&&json_object_equal(want,json_object_array_get_idx(e,0));
+ if(want)json_object_put(want);
+ if(!ok)return 0;
+ json_object *middle=json_object_array_get_idx(e,1),*last=json_object_array_get_idx(e,2),*drop=NULL;
+ return json_object_is_type(middle,json_type_object)&&json_object_object_length(middle)==1&&
+  json_object_object_get_ex(middle,"counter",&ctr)&&json_object_is_type(ctr,json_type_object)&&
+  json_object_object_length(ctr)==2&&json_object_object_get_ex(ctr,"packets",&packets)&&
+  json_object_object_get_ex(ctr,"bytes",&bytes)&&json_object_is_type(packets,json_type_int)&&
+  json_object_is_type(bytes,json_type_int)&&json_object_get_int64(packets)>=0&&json_object_get_int64(bytes)>=0&&
+  json_object_is_type(last,json_type_object)&&json_object_object_length(last)==1&&
+  json_object_object_get_ex(last,"drop",&drop)&&drop==NULL;
+}
+int nf_tx_guard_policy_parse(const char *text,size_t len){
+ if(!text||!len||len>262144||memchr(text,0,len))return 0;
+ size_t lex=0,parsed=0;if(!lexical_keys(text,len,&lex))return 0;
+ struct json_tokener *tok=json_tokener_new_ex(16);if(!tok)return 0;
+ json_tokener_set_flags(tok,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
+ json_object *root=json_tokener_parse_ex(tok,text,(int)len),*rows=NULL;
+ unsigned meta=0,tables=0,chains=0,rules[2]={0};int ok=0;
+ if(!root||json_tokener_get_error(tok)!=json_tokener_success||json_tokener_get_parse_end(tok)!=len||
+    !json_object_is_type(root,json_type_object)||json_object_object_length(root)!=1||
+    !tree_keys(root,0,&parsed)||parsed!=lex||!json_object_object_get_ex(root,"nftables",&rows)||
+    !json_object_is_type(rows,json_type_array))goto done;
+ for(size_t i=0;i<json_object_array_length(rows);i++){
+  json_object *row=json_object_array_get_idx(rows,i);
+  if(!json_object_is_type(row,json_type_object)||json_object_object_length(row)!=1)goto done;
+  json_object_object_foreach(row,kind,o){
+   if(!json_object_is_type(o,json_type_object))goto done;
+   if(!strcmp(kind,"metainfo")){if(i||meta++||!num(o,"json_schema_version",1))goto done;continue;}
+   if(!strcmp(kind,"flowtable"))goto done;
+   int g=tx_guard_kind(o,!strcmp(kind,"table")?"name":"table");
+   if(g<0)goto done;
+   if(!g)continue;
+   unsigned bit=(unsigned)g,idx=bit-1;
+   if(!strcmp(kind,"table")){
+    const char *const names[]={"family","name","handle"};
+    if((tables&bit)||!allowed(o,names,3))goto done;
+    tables|=bit;
+   }else if(!strcmp(kind,"chain")){
+    const char *const names[]={"family","table","name","handle","type","hook","prio","policy"};
+    if(!(tables&bit)||(chains&bit)||!allowed(o,names,8)||!eq(o,"name","forward")||
+       !eq(o,"type","filter")||!eq(o,"hook","forward")||!num(o,"prio",-20)||!eq(o,"policy","accept"))goto done;
+    chains|=bit;
+   }else if(!strcmp(kind,"rule")){
+    if(!(chains&bit)||rules[idx]>=2||!guard_rule(o,bit,rules[idx]))goto done;
+    rules[idx]++;
+   }else goto done;
+  }
+ }
+ ok=meta==1&&tables==3&&chains==3&&rules[0]==2&&rules[1]==2;
+ done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}

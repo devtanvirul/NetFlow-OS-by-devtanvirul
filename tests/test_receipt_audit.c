@@ -27,6 +27,7 @@ static void set(int d,const char *name,const char *s){
  assert(f>=0&&write(f,s,strlen(s))==(ssize_t)strlen(s)&&!close(f));
 }
 static int noop(void *p){(void)p;return 1;}
+static int reject_ack(void *p){int *calls=p;(*calls)++;return 0;}
 static void make(int j,int l,int n,int confirmed){
  assert(nf_live_begin_owned(j,l,n,100,id,owner,noop,NULL));
  if(confirmed)assert(nf_live_confirm_owned(j,l,50,1,id,owner,noop,NULL));
@@ -66,7 +67,10 @@ int main(void){
  /* Separate legacy-schema DB without intent: recovery gets system actor. */
  d=open_db("rollback.sqlite");
  sql(d,"CREATE TABLE admin_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,subject TEXT NOT NULL,recorded_at INTEGER NOT NULL);");
- assert(nf_receipt_audit_reconcile(d,j,1700000000,1)&&nf_live_receipt(j,receipt)==0);
+ int calls=0;
+ assert(!nf_receipt_audit_reconcile_checked(d,j,1700000000,1,reject_ack,&calls)&&calls==1);
+ assert(nf_live_receipt(j,receipt)==2&&count(d,"setup_tx_rolledback")==1);
+ assert(nf_receipt_audit_reconcile_checked(d,j,1700000000,1,noop,NULL)&&nf_live_receipt(j,receipt)==0);
  assert(count(d,"setup_tx_rolledback")==1);
  sqlite3_stmt *q=NULL;assert(sqlite3_prepare_v2(d,"SELECT actor FROM admin_audit",-1,&q,NULL)==SQLITE_OK&&sqlite3_step(q)==SQLITE_ROW&&!strcmp((const char*)sqlite3_column_text(q,0),"system:watchdog")&&sqlite3_finalize(q)==SQLITE_OK);
  assert(sqlite3_close(d)==SQLITE_OK);

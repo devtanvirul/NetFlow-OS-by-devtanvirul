@@ -65,8 +65,21 @@ static int native_probe(int next){
   s.dns?"true":"false",s.nds?"true":"false",s.firewall?"true":"false");
  return bound&&s.profile&&s.network&&s.dns&&s.nds&&s.firewall?0:1;
 }
+/* Internal read-only watchdog probe: parent already owns journal lock.
+ * Does not try to reacquire it, write anything or authorize activation. */
+static int recovery_probe(int health){
+ int64_t now=clock_ms();
+ if(now<0)return 1;
+ int64_t end=now+8000;
+ if(!nf_native_tx_guard_observe(health,end))return 1;
+ if(health&&(!nf_native_offload_config(end)||!nf_native_tx_guard_observe(1,end)))return 1;
+ int64_t last=clock_ms();
+ return last>=0&&last<end?0:1;
+}
 int main(int argc,char **argv){
  if(geteuid()!=0||argc!=2)return 2;
+ if(!strcmp(argv[1],"--recovery-guard"))return recovery_probe(0);
+ if(!strcmp(argv[1],"--recovery-health"))return recovery_probe(1);
  if(!strcmp(argv[1],"--pending-native-prior"))return native_probe(0);
  if(!strcmp(argv[1],"--pending-native-next"))return native_probe(1);
  if(!strcmp(argv[1],"--pending-prior"))return pending_probe(0);
