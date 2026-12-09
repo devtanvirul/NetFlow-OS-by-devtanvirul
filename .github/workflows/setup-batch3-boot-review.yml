@@ -1,0 +1,26 @@
+name: NetFlow batch 3 offline boot gate review
+on:
+  push:
+    branches: [setup-batch3-boot-review]
+    paths:
+      - 'tests/native-openwrt/boot_deadline.py'
+      - 'tests/native-openwrt/vm.py'
+      - 'tests/native-openwrt/safe_lab_output.py'
+      - 'tests/test_boot_deadline.py'
+      - '.github/workflows/setup-batch3-boot-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check affected boot gate only; no QEMU or SDK
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tests/native-openwrt/vm.py tests/native-openwrt/boot_deadline.py tests/native-openwrt/safe_lab_output.py
+          python3 tests/test_boot_deadline.py
+          python3 tests/native-openwrt/safe_lab_output.py --self-test

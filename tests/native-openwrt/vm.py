@@ -10,6 +10,7 @@ import tempfile
 import urllib.request
 import pexpect
 from vm_diagnostics import report as qmp_report, serial_classification
+from boot_deadline import BootDeadline, BootDeadlineExpired, same_warm_process
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 WARM=os.environ.get('NF_WARM_REBOOT')=='1'
@@ -85,23 +86,32 @@ with tempfile.TemporaryDirectory() as t:
         return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel','tcg,thread=single','-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=240)
     boot_started=__import__('time').monotonic()
     q=boot()
-    def console():
-        q.expect('Please press Enter to activate this console')
+    def expect(pattern, deadline=None, cap=None):
+        if deadline is None:
+            return q.expect(pattern) if cap is None else q.expect(pattern,timeout=cap)
+        try:
+            result=q.expect(pattern,timeout=deadline.remaining(cap))
+            deadline.remaining()
+            return result
+        except BootDeadlineExpired:
+            raise pexpect.TIMEOUT('absolute boot deadline') from None
+    def console(deadline=None):
+        expect('Please press Enter to activate this console',deadline)
         q.sendline('')
-        q.expect(r'root@[^:\r\n]+:[^\r\n]*# ')
+        expect(r'root@[^:\r\n]+:[^\r\n]*# ',deadline)
         # The first ash prompt may appear while boot messages are still
         # arriving. Prove command input works before the boot-ID assertion.
         # Retries apply only to this read-only synchronization probe.
         for attempt in range(6):
             q.sendline('printf "\\nNF_%s\\n" CONSOLE_READY')
-            if q.expect([r'\r*\nNF_CONSOLE_READY\r*\n',pexpect.TIMEOUT],timeout=10)==0:
+            if expect([r'\r*\nNF_CONSOLE_READY\r*\n',pexpect.TIMEOUT],deadline,10)==0:
                 return
         print('FAIL: guest console synchronization',flush=True)
         raise RuntimeError('guest console did not accept synchronization probe')
-    def command(cmd):
+    def command(cmd,deadline=None):
         # Echoed command cannot match the split sentinel until execution completes.
         q.sendline(cmd+'; rc=$?; printf "\\nNF_%s:%s\\n" DONE "$rc"')
-        q.expect(r'NF_DONE:(\d+)')
+        expect(r'NF_DONE:(\d+)',deadline)
         if cmd=='sh /root/netflow-lab.sh reboot-check' or cmd.endswith('sh /root/netflow-lab.sh setup') or cmd=='sh /root/netflow-lab.sh prepare-reboot' or cmd.startswith('sh /root/stack-guest.sh '):
             # Guest measurements are fixed read-only categories; no secrets.
             for line in q.before.splitlines():
@@ -110,22 +120,16 @@ with tempfile.TemporaryDirectory() as t:
         if q.match.group(1)!='0':
             print('FAIL: guest assertion',flush=True)
             raise RuntimeError('guest assertion failed')
-    def boot_id():
+    def boot_id(deadline=None):
         q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
-        q.expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
+        expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n',deadline)
         return q.match.group(1)
     def control_identity(started):
-        # Absolute 240s budget for diagnostic control, never a gate substitute.
-        def expect(pattern):
-            remaining=240-(__import__('time').monotonic()-started)
-            if remaining<=0:raise pexpect.TIMEOUT('control deadline')
-            q.expect(pattern,timeout=remaining)
-        expect('Please press Enter to activate this console')
+        deadline=BootDeadline(started)
+        expect('Please press Enter to activate this console',deadline)
         q.sendline('')
-        expect(r'root@[^:\r\n]+:[^\r\n]*# ')
-        q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
-        expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
-        return q.match.group(1)
+        expect(r'root@[^:\r\n]+:[^\r\n]*# ',deadline)
+        return boot_id(deadline)
     if ISOLATION:
         control_phase='first'
         try:
@@ -138,10 +142,11 @@ with tempfile.TemporaryDirectory() as t:
                 command('test ! -e /etc/netflow/uci-journal/live.pending && test ! -e /etc/init.d/netflow-boot-probe')
                 print('Isolation: setup without pending transaction PASS',flush=True)
             control_phase='warm'
+            original_pid=q.pid
             started=__import__('time').monotonic()
             q.sendline('sync; reboot')
             second=control_identity(started)
-            if second==first or not q.isalive():
+            if not same_warm_process(original_pid,q.pid,q.isalive(),first,second):
                 print('Isolation: reboot identity FAIL',flush=True)
                 raise SystemExit(1)
             print('Isolation: warm reboot PASS',flush=True)
@@ -160,28 +165,34 @@ with tempfile.TemporaryDirectory() as t:
             q.close(force=True)
     phase='initial console'
     try:
-        console()
+        initial_deadline=BootDeadline(boot_started)
+        console(initial_deadline)
         phase='initial readiness'
-        command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
-        first_boot=boot_id()
+        command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3',initial_deadline)
+        first_boot=boot_id(initial_deadline)
         command('tar -xzf /root/netflow-lab.tar.gz -C / && sh /root/netflow-lab.sh setup')
         print('PASS: actual QEMU OpenWrt native procd web restart and fw4 reload',flush=True)
         command('sh /root/netflow-lab.sh prepare-reboot')
         phase='transaction reboot console'
         if WARM:
             # Keep the same QEMU process and require a new guest boot sequence.
+            original_pid=q.pid
+            reboot_deadline=BootDeadline(__import__('time').monotonic())
             q.sendline('sync; reboot')
-            console()
+            console(reboot_deadline)
         else:
             q.sendline('sync; poweroff')
             q.expect(pexpect.EOF,timeout=90)
             q.close()
+            reboot_deadline=BootDeadline(__import__('time').monotonic())
             q=boot()
-            console()
+            console(reboot_deadline)
         phase='transaction reboot readiness'
-        command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
+        command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3',reboot_deadline)
         phase='transaction reboot identity'
-        if boot_id()==first_boot:raise RuntimeError('guest kernel did not reboot')
+        second_boot=boot_id(reboot_deadline)
+        if second_boot==first_boot or (WARM and not same_warm_process(original_pid,q.pid,q.isalive(),first_boot,second_boot)):
+            raise RuntimeError('guest kernel did not reboot in required process')
         phase='transaction reboot assertions'
         command('sh /root/netflow-lab.sh reboot-check')
         print('PASS: actual QEMU '+('warm reboot' if WARM else 'cold boot')+' preserved device identity and restored native web service',flush=True)
@@ -189,11 +200,16 @@ with tempfile.TemporaryDirectory() as t:
             command('sh /root/stack-guest.sh setup')
             before_stack_boot=boot_id()
             phase='stack reboot console'
+            original_pid=q.pid
+            stack_deadline=BootDeadline(__import__('time').monotonic())
             q.sendline('sync; reboot')
-            console()
+            console(stack_deadline)
             phase='stack reboot readiness'
-            command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null')
-            if boot_id()==before_stack_boot:raise RuntimeError('integrated guest did not reboot')
+            command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null',stack_deadline)
+            phase='stack reboot identity'
+            after_stack_boot=boot_id(stack_deadline)
+            if not same_warm_process(original_pid,q.pid,q.isalive(),before_stack_boot,after_stack_boot):
+                raise RuntimeError('integrated guest did not reboot in required process')
             command('sh /root/stack-guest.sh check')
             print('PASS: actual integrated native musl openNDS/procd/fw4/uhttpd boot and restart',flush=True)
     except pexpect.TIMEOUT:

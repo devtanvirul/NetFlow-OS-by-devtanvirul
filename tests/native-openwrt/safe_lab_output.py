@@ -34,6 +34,7 @@ ALLOWED = frozenset(s.encode('ascii') for s in (
     'Boot phase: transaction reboot console', 'Boot phase: transaction reboot identity',
     'Boot phase: transaction reboot readiness', 'Boot phase: transaction reboot assertions',
     'Boot phase: stack reboot console', 'Boot phase: stack reboot readiness',
+    'Boot phase: stack reboot identity',
     'Serial stage: unavailable', 'Serial stage: no recognized marker',
     'Serial stage: bootloader menu', 'Serial stage: bootloader handoff',
     'Serial stage: kernel output', 'Serial stage: console activation',
