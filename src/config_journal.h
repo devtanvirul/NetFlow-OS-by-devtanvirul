@@ -95,6 +95,12 @@ int nf_live_pending_scope(int journal,unsigned *mask);
 /* Exact prior/live equality while a valid pending marker still exists. */
 int nf_live_prior_matches(int journal,int active);
 int nf_live_next_matches(int journal,int active);
+/* Review-only owned confirmation. Health failure or revoked session leaves
+ * pending for independent recovery; expired deadline or exact-byte mismatch
+ * invokes the explicit guarded recovery handler. No audit acknowledgement.
+ * Decision must check current authenticated session and monotonic deadline.
+ * Caller holds journal lock and establishes continuous containment. */
+int nf_live_confirm_owned_review(int journal,int active,int64_t now,const char *id,const char *owner,nf_decision_fn decision,void *decision_ctx,nf_reload_fn healthy,void *health_ctx,nf_reload_fn recover,void *recover_ctx);
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);

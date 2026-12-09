@@ -357,6 +357,22 @@ int nf_live_next_matches(int journal,int active){
  return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
         change_scope(journal,active,"next.","",&mask)&&mask==0;
 }
+/* Explicit owned confirmation with independent guarded recovery. Unlike
+ * legacy entry points, reject a mismatched owner before invoking recovery.
+ * All callbacks and file reads run under the caller's exclusive lock. */
+int nf_live_confirm_owned_review(int d,int l,int64_t now,const char *id,const char *owner,nf_decision_fn decision,void *decision_ctx,nf_reload_fn healthy,void *health_ctx,nf_reload_fn recover,void *recover_ctx){
+ if(!live_distinct(d,l)||!valid_tx_id(id)||!valid_tx_id(owner)||!decision||!healthy||!recover)return 0;
+ int64_t deadline;char stored[65],bound[65],receipt[65];
+ if(live_pending_id(d,&deadline,stored,bound)!=1||strcmp(stored,id)||strcmp(bound,owner)||
+    nf_live_receipt(d,receipt)!=0)return 0;
+ if(now<0||now>=deadline){(void)recover(recover_ctx);return 0;}
+ if(decision(decision_ctx,deadline)!=1)return 0;
+ if(!nf_live_next_matches(d,l)){(void)recover(recover_ctx);return 0;}
+ if(healthy(health_ctx)!=1)return 0;
+ if(!nf_live_next_matches(d,l)){(void)recover(recover_ctx);return 0;}
+ if(decision(decision_ctx,deadline)!=1)return 0;
+ return live_finish(d,1);
+}
 int nf_stage_generation_cleanup(int j){
  if(!private_dir(j))return 0;
  if(unlinkat(j,"." STAGE_NAME ".tmp",0))return errno==ENOENT;
