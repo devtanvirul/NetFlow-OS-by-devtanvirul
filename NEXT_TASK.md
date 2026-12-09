@@ -1,3 +1,12 @@
+## Snapshot-bound wireless setup intent batch — 2026-12-09
+
+- Previous exact 449bf0020e62c4769de4e3145c06f5770b3eac47 run 48283622855/job 148232389602 SUCCESS: six synthetic wireless mappings, PPPoE inventory parser, real isolated dummy link rejection, staged diagnostic compilation. Original 48283564151/job 148232189079 FAILURE from superseded helper naming conflict.
+- Batch: (1) pair selected network/wireless bytes under same owned pending marker/all-file stability and wipe buffers; (2) narrow committed wireless intent parser checks six generated AP/STA combinations, zone/radio/encryption/isolate, matching dual-band SSIDs/keys and rejects unknown options, disabled radios or self-association; only non-secret SSIDs/station radio retained temporarily; (3) repeated native wireless status now matches selected intent (reported SSID/encryption/isolation and station radio) before/after kernel topology evidence; (4) actual packaged snapshot-derived diagnostic uses paired intent, no request-supplied profile or keys. Existing activation and firewall-only scope unchanged.
+- One combined targeted CI pending: paired journal mutation checks, six synthetic intent/status cases and negative controls, staged diagnostic compile. Stock status field types, real loaded encryption, association/key and radio/DSA hardware, native services, actual topology activation and full IPv6 policy remain unqualified; unsupported stock radio options fail closed. No new PASS claimed. No repeat unrelated guard, audit or packet tests.
+- Next verify exact CI; only meaningful real integration where prerequisites allow. Private QA retention, warm reboot, spare Cudy and exact build approval remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Native uplink topology batch — 2026-12-09
 
 - Previous 4bc3da7421b1c5fce7b5e35837b97e918e2bbd8a run 48282488342/job 148228437792 SUCCESS: isolated exact installed L3/L2 guard rules/negative controls, actual SQLite durable ack failure/idempotent retry, staged recovery watchdog and diagnostic compile. Not integrated stock runtime.

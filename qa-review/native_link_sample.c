@@ -48,7 +48,7 @@ static int no_children(json_object *o,const char *k){
  json_object *v=NULL;
  return !json_object_object_get_ex(o,k,&v)||(json_object_is_type(v,json_type_array)&&!json_object_array_length(v));
 }
-int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,nf_wireless_map *out){
+static int wireless_parse(const char *data,size_t len,nf_uplink mode,int guest,const nf_wireless_intent *intent,nf_wireless_map *out){
  if(!out)return 0;
  memset(out,0,sizeof *out);
  if(!data||!len||len>65536||memchr(data,0,len)||(guest!=0&&guest!=1)||
@@ -79,6 +79,11 @@ int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,n
    if(k==6){
     if(mode!=NF_WISP_DHCP||!eq(v,"section","nf_sta")||!eq(cfg,"mode","sta")||!network(cfg,"wwan"))goto done;
    }else if(k%2!=radio||(k>=4&&!guest)||!eq(cfg,"mode","ap")||!network(cfg,networks[k]))goto done;
+   if(intent){
+    if(!eq(cfg,"ssid",intent->ssid[k==6?3:k/2])||
+       !eq(cfg,"encryption",k==6?"psk2":k==2||k==3?"none":"sae-mixed")||
+       (k==6?intent->station_radio!=(int)radio:!flag(cfg,"isolate",k>=2)))goto done;
+   }
    if(seen&(1u<<k))goto done;
    for(unsigned x=0;x<6;x++)if(!strcmp(map.ap[x],n))goto done;
    if(!strcmp(map.station,n))goto done;
@@ -88,6 +93,14 @@ int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,n
  if(seen!=((guest?63u:15u)|(mode==NF_WISP_DHCP?64u:0u)))goto done;
  *out=map;ok=1;
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}
+int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,nf_wireless_map *out){
+ return wireless_parse(data,len,mode,guest,NULL,out);
+}
+int nf_wireless_map_parse_bound(const char *data,size_t len,nf_uplink mode,int guest,const nf_wireless_intent *intent,nf_wireless_map *out){
+ if(!intent){if(out)memset(out,0,sizeof *out);return 0;}
+ for(unsigned i=0;i<4;i++)if(!memchr(intent->ssid[i],0,sizeof intent->ssid[i])){if(out)memset(out,0,sizeof *out);return 0;}
+ return wireless_parse(data,len,mode,guest,intent,out);
 }
 static int sample_link(const char *name,int ppp,int radio,int64_t end,unsigned *index){
  if(!before(end)||(!ppp&&!name_ok(name)))return 0;

@@ -114,6 +114,9 @@ int nf_live_owned_pending_matches(int journal,int active,int next,unsigned *scop
  * Reject observed marker, prior/next or active replacement/mutation. */
 typedef int (*nf_snapshot_visit_fn)(void *,const char *,size_t);
 int nf_live_owned_pending_visit(int journal,int active,int next,nf_snapshot_visit_fn visit,void *ctx);
+/* Both selected network/wireless buffers are wiped after the callback. */
+typedef int (*nf_snapshot_pair_fn)(void *,const char *,size_t,const char *,size_t);
+int nf_live_owned_pending_visit_pair(int journal,int active,int next,nf_snapshot_pair_fn pair,void *ctx);
 /* Installed recovery: exact prior/next snapshot binding under caller lock
  * and established guard, only firewall may be rewritten. Unrelated or
  * unknown active changes leave pending intact. Legacy APIs unchanged. */

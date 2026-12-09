@@ -270,10 +270,10 @@ int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
 }
 
 #ifdef NF_NATIVE_READBACK_DIAGNOSTIC
-static int wireless_map(nf_uplink mode,int guest,nf_wireless_map *out,int64_t end){
+static int wireless_map(nf_uplink mode,int guest,const nf_wireless_intent *intent,nf_wireless_map *out,int64_t end){
  char *buf=malloc(65537);if(!buf)return 0;
  size_t n;
- int ok=capture(READ_WIRELESS,buf,65537,&n,end)&&nf_wireless_map_parse(buf,n,mode,guest,out);
+ int ok=capture(READ_WIRELESS,buf,65537,&n,end)&&nf_wireless_map_parse_bound(buf,n,mode,guest,intent,out);
  volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
  free(buf);return ok&&before(end);
 }
@@ -281,15 +281,15 @@ static int wireless_map(nf_uplink mode,int guest,nf_wireless_map *out,int64_t en
  * exact managed bridge membership, netifd uplink and kernel addresses.
  * PPP type/session presence is supplemental, not channel ownership.
  * No claim of actual authenticated WISP association or PPP session binding. */
-int nf_native_topology_sample(nf_uplink mode,int guest,int64_t end){
+int nf_native_topology_sample(nf_uplink mode,int guest,const nf_wireless_intent *intent,int64_t end){
  nf_wireless_map a,b;
- if(!wireless_map(mode,guest,&a,end)||!nf_wireless_links_sample(&a,mode,guest,end))return 0;
+ if(!wireless_map(mode,guest,intent,&a,end)||!nf_wireless_links_sample(&a,mode,guest,end))return 0;
  const char *device=mode==NF_WISP_DHCP?a.station:mode==NF_WIRED_PPPOE?"pppoe-wan":"wan";
  nf_bridge_member members[6];unsigned n=guest?6:4;
  for(unsigned i=0;i<n;i++)members[i]=(nf_bridge_member){a.ap[i],(nf_bridge_zone)(1+i/2)};
  return (mode!=NF_WIRED_PPPOE||nf_pppoe_link_sample(end))&&
   nf_native_mode_policy_observe(mode,device,guest,members,n,end)&&
-  wireless_map(mode,guest,&b,end)&&!memcmp(&a,&b,sizeof a)&&
+  wireless_map(mode,guest,intent,&b,end)&&!memcmp(&a,&b,sizeof a)&&
   nf_wireless_links_sample(&b,mode,guest,end)&&
   (mode!=NF_WIRED_PPPOE||nf_pppoe_link_sample(end))&&before(end);
 }

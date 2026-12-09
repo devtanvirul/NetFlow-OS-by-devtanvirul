@@ -90,3 +90,67 @@ int nf_snapshot_profile_parse(const char *data,size_t len,nf_snapshot_profile *o
  if(ports[LANDEV]!=3||ports[SUBDEV]!=3)return 0;
  *out=(nf_snapshot_profile){mode,guest};return 1;
 }
+
+static int word_same(word a,word b){return a.n==b.n&&a.n&&!memcmp(a.p,b.p,a.n);}
+int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int guest,nf_wireless_intent *out){
+ if(!out)return 0;
+ memset(out,0,sizeof *out);out->station_radio=-1;
+ if(!data||!len||len>65536||memchr(data,0,len)||(guest!=0&&guest!=1)||
+    (mode!=NF_WIRED_DHCP&&mode!=NF_WIRED_PPPOE&&mode!=NF_WISP_DHCP))return 0;
+ const char *const names[]={"nf_personal0","nf_personal1","nf_portal0","nf_portal1","nf_guest0","nf_guest1","nf_sta","radio0","radio1"};
+ const char *const zones[]={"lan","lan","subscriber","subscriber","guest","guest","wwan"};
+ unsigned seen=0,opts[9]={0},lines=0;
+ word ssid[7]={0},key[7]={0};
+ int section=-1,station=-1;
+ const char *p=data,*end=data+len;
+ while(p<end){
+  const char *nl=memchr(p,'\n',(size_t)(end-p));
+  if(!nl||++lines>1024||nl-p>1024)return 0;
+  const char *q=p;while(q<nl&&space(*q))q++;
+  p=nl+1;if(q==nl||*q=='#')continue;
+  word a,b,c,d;
+  if(token(&q,nl,&a)!=1||token(&q,nl,&b)!=1||token(&q,nl,&c)!=1||token(&q,nl,&d)!=0)return 0;
+  if(eq(a,"config")){
+   unsigned k=0;while(k<9&&!eq(c,names[k]))k++;
+   if(k==9||(seen&(1u<<k))||!eq(b,k>=7?"wifi-device":"wifi-iface"))return 0;
+   section=(int)k;seen|=1u<<k;continue;
+  }
+  if(section<0||!eq(a,"option"))return 0;
+  unsigned k=(unsigned)section,bit=0;
+  if(k>=7){
+   const char *const ro[]={"type","path","band","channel","htmode","disabled","country","cell_density","macaddr","phy"};
+   for(unsigned i=0;i<10;i++)if(eq(b,ro[i])){bit=1u<<i;break;}
+   if(eq(b,"disabled")&&!eq(c,"0"))return 0;
+  }else if(eq(b,"device")){
+   if(k==6){if(eq(c,"radio0"))station=0;else if(eq(c,"radio1"))station=1;else return 0;}
+   else if(!eq(c,k%2?"radio1":"radio0"))return 0;
+   bit=1;
+  }else if(eq(b,"mode")&&eq(c,k==6?"sta":"ap"))bit=2;
+  else if(eq(b,"network")&&eq(c,zones[k]))bit=4;
+  else if(eq(b,"ssid")&&c.n<=32){ssid[k]=c;bit=8;}
+  else if(eq(b,"encryption")&&eq(c,k==6?"psk2":k==2||k==3?"none":"sae-mixed"))bit=16;
+  else if(k<6&&eq(b,"isolate")&&eq(c,k<2?"0":"1"))bit=32;
+  else if(k!=2&&k!=3&&eq(b,"key")&&c.n>=(k==6?8u:12u)&&c.n<=63){key[k]=c;bit=64;}
+  if(!bit||(opts[k]&bit))return 0;
+  opts[k]|=bit;
+ }
+ unsigned required=384u|(guest?63u:15u)|(mode==NF_WISP_DHCP?64u:0u);
+ if(seen!=required)return 0;
+ for(unsigned k=0;k<7;k++)if(seen&(1u<<k)){
+  unsigned need=k==6?95u:k==2||k==3?63u:127u;
+  if(opts[k]!=need)return 0;
+ }
+ for(unsigned k=0;k<(guest?6u:4u);k+=2){
+  if(!word_same(ssid[k],ssid[k+1])||(k!=2&&!word_same(key[k],key[k+1])))return 0;
+ }
+ if(mode==NF_WISP_DHCP&&station<0)return 0;
+ unsigned ids[]={0,2,4,6};
+ for(unsigned i=0;i<4;i++){
+  unsigned k=ids[i];if(!(seen&(1u<<k)))continue;
+  for(unsigned v=0;v<i;v++)if(word_same(ssid[k],ssid[ids[v]]))return 0;
+ }
+ for(unsigned i=0;i<4;i++){
+  unsigned k=ids[i];if(seen&(1u<<k))memcpy(out->ssid[i],ssid[k].p,ssid[k].n);
+ }
+ out->station_radio=station;return 1;
+}

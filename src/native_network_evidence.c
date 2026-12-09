@@ -36,12 +36,12 @@ static int pending_probe(int next){
  return ok?0:1;
 }
 typedef struct {int profile,network,dns,nds,firewall;int64_t end;} native_sample;
-static int sample_native(void *opaque,const char *data,size_t len){
- native_sample *s=opaque;nf_snapshot_profile p;
- s->profile=nf_snapshot_profile_parse(data,len,&p);
+static int sample_native(void *opaque,const char *data,size_t len,const char *wireless,size_t wlen){
+ native_sample *s=opaque;nf_snapshot_profile p;nf_wireless_intent intent;
+ s->profile=nf_snapshot_profile_parse(data,len,&p)&&nf_wireless_intent_parse(wireless,wlen,p.mode,p.guest,&intent);
  if(!s->profile)return 1; /* valid binding, unsupported profile */
  /* No guessed station name; use repeated native wireless/bridge samples. */
- s->network=nf_native_topology_sample(p.mode,p.guest,s->end)==1;
+ s->network=nf_native_topology_sample(p.mode,p.guest,&intent,s->end)==1;
  s->dns=nf_native_dns_sample(p.mode,p.guest,s->end)==1;
  s->nds=nf_native_nds_sample(s->end)==1;
  s->firewall=observe_fw4(&s->end)==1;
@@ -53,7 +53,7 @@ static int native_probe(int next){
  int active=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
  int64_t now=clock_ms();native_sample s={.end=now+20000};
  int bound=j>=0&&active>=0&&now>=0&&!flock(j,LOCK_EX|LOCK_NB)&&
-  nf_live_owned_pending_visit(j,active,next,sample_native,&s)&&clock_ms()<s.end;
+  nf_live_owned_pending_visit_pair(j,active,next,sample_native,&s)&&clock_ms()<s.end;
  if(active>=0)close(active);
  if(j>=0)close(j);
  if(state>=0)close(state);

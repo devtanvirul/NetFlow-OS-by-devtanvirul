@@ -1,0 +1,26 @@
+name: NetFlow snapshot wireless intent integration batch
+on:
+  push:
+    branches: [setup-wireless-intent-batch-review]
+permissions:
+  contents: read
+jobs:
+  wireless-intent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Changed paired snapshot and wireless intent tests
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_snapshot_profile.c src/snapshot_profile.c src/config_journal.c -o "$RUNNER_TEMP/profile"
+          "$RUNNER_TEMP/profile"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc -Iqa-review src/snapshot_profile.c qa-review/native_link_sample.c -ljson-c -o "$RUNNER_TEMP/intent.so"
+          python3 tests/test_wireless_intent.py "$RUNNER_TEMP/intent.so"
+      - name: Compile affected staged diagnostic only
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/native-network-evidence

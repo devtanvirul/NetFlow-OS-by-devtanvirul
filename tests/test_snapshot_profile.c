@@ -40,6 +40,10 @@ static int visit(void *opaque,const char *data,size_t n){
  if(f->drift==3){assert(!unlinkat(f->j,"live.pending",0));char marker[180];snprintf(marker,sizeof marker,"20 %s %s\n",id,owner);put(f->j,"live.pending",marker);}
  return 1;
 }
+static int visit_pair(void *opaque,const char *data,size_t n,const char *wireless,size_t w){
+ assert(w==5&&!memcmp(wireless,"prior",5));
+ return visit(opaque,data,n);
+}
 int main(void){
  char data[4096],bad[4096];nf_snapshot_profile p;
  for(int m=0;m<3;m++)for(int g=0;g<2;g++){
@@ -66,10 +70,10 @@ int main(void){
  assert(nf_live_begin_owned(jd,ld,cd,20,id,owner,noop,NULL));
  assert(!nf_live_owned_pending_visit(jd,ld,0,visit,&f)&&f.calls==0);
  assert(nf_live_owned_pending_visit(jd,ld,1,visit,&f)&&f.calls==1);
- for(int i=1;i<=3;i++){f.drift=i;assert(!nf_live_owned_pending_visit(jd,ld,1,visit,&f));}
+ for(int i=1;i<=3;i++){f.drift=i;assert(!nf_live_owned_pending_visit_pair(jd,ld,1,visit_pair,&f));}
  f.drift=0;
- assert(nf_live_owned_pending_visit(jd,ld,1,visit,&f));
- put(ld,"firewall","prior");assert(nf_live_owned_pending_visit(jd,ld,0,visit,&f));
+ assert(nf_live_owned_pending_visit_pair(jd,ld,1,visit_pair,&f));
+ put(ld,"firewall","prior");assert(nf_live_owned_pending_visit_pair(jd,ld,0,visit_pair,&f));
  assert(nf_live_recover(jd,ld,noop,NULL)&&nf_live_receipt_ack(jd,id,2));
  for(unsigned i=0;i<5;i++){
   char n[32];snprintf(n,sizeof n,"prior.%s",names[i]);assert(!unlinkat(jd,n,0));
