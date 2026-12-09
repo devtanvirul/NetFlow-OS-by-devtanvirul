@@ -1,0 +1,26 @@
+name: NetFlow downstream DHCP DNS protocol review
+on:
+  push:
+    branches: [setup-downstream-protocol-review]
+    paths:
+      - 'tests/native-openwrt/downstream_protocol.py'
+      - 'tests/native-openwrt/downstream_plan.c'
+      - '.github/workflows/setup-downstream-protocol-review.yml'
+      - 'src/netconfig.c'
+permissions:
+  contents: read
+jobs:
+  downstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only DHCP DNS lab dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base udhcpc bind9-dnsutils
+      - name: Real downstream protocol evidence
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/native-openwrt/downstream_plan.c src/netconfig.c -o "$RUNNER_TEMP/downstream-plan"
+          sudo unshare --net -- python3 tests/native-openwrt/downstream_protocol.py "$RUNNER_TEMP/downstream-plan"
