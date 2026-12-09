@@ -1,0 +1,27 @@
+name: NetFlow topology reload contract
+on:
+  push:
+    branches: [setup-topology-reload-review]
+    paths:
+      - 'src/config_journal.c'
+      - 'src/config_journal.h'
+      - 'src/topology_reload.h'
+      - 'tests/test_topology_reload.c'
+      - '.github/workflows/setup-topology-reload-review.yml'
+permissions:
+  contents: read
+jobs:
+  topology-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict host-only topology contract and journal fixtures
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_topology_reload.c src/config_journal.c -o "$RUNNER_TEMP/topology"
+          "$RUNNER_TEMP/topology"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_live_journal.c src/config_journal.c -o "$RUNNER_TEMP/journal"
+          "$RUNNER_TEMP/journal"

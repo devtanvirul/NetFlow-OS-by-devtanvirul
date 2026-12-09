@@ -295,6 +295,49 @@ static int stage_same(const struct stat *a,const struct stat *b){
         a->st_mtim.tv_sec==b->st_mtim.tv_sec&&a->st_mtim.tv_nsec==b->st_mtim.tv_nsec&&
         a->st_ctim.tv_sec==b->st_ctim.tv_sec&&a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
 }
+/* Compare all five exact owner-private files, detecting observed replacement
+ * or mutation across the full read. No permission to bypass firewall-only
+ * scope. The caller holds the journal lock and owns the candidate. */
+static int change_scope(int a,int b,int snapshots,unsigned *mask){
+ if(!mask)return 0;
+ *mask=0;
+ struct stat before[2][NF_CONFIG_FILES],after;
+ char paths[2][NF_CONFIG_FILES][32];
+ int dirs[2]={a,b};
+ for(unsigned k=0;k<2;k++)for(size_t i=0;i<NF_CONFIG_FILES;i++){
+  snprintf(paths[k][i],sizeof paths[k][i],"%s%s",
+           snapshots?(k?"next.":"prior."):"",names[i]);
+  if(!stage_stat(dirs[k],paths[k][i],&before[k][i]))return 0;
+ }
+ char *x=malloc(LIMIT+1),*y=malloc(LIMIT+1);
+ unsigned changed=0;
+ int ok=x&&y;
+ for(size_t i=0;ok&&i<NF_CONFIG_FILES;i++){
+  size_t nx,ny;
+  ok=safe_read(a,paths[0][i],x,LIMIT+1,&nx)==1&&
+     safe_read(b,paths[1][i],y,LIMIT+1,&ny)==1&&
+     nx==(size_t)before[0][i].st_size&&ny==(size_t)before[1][i].st_size&&
+     !memchr(x,0,nx)&&!memchr(y,0,ny);
+  if(ok&&(nx!=ny||memcmp(x,y,nx)))changed|=1u<<i;
+ }
+ for(unsigned k=0;ok&&k<2;k++)for(size_t i=0;ok&&i<NF_CONFIG_FILES;i++)
+  ok=stage_stat(dirs[k],paths[k][i],&after)&&stage_same(&before[k][i],&after);
+ free(x);free(y);
+ if(ok)*mask=changed;
+ return ok;
+}
+int nf_live_change_scope(int active,int candidate,unsigned *mask){
+ if(!mask)return 0;
+ *mask=0;
+ return live_distinct(candidate,active)&&change_scope(active,candidate,0,mask);
+}
+int nf_live_pending_scope(int journal,unsigned *mask){
+ if(!mask)return 0;
+ *mask=0;
+ int64_t deadline;
+ return private_dir(journal)&&live_pending(journal,&deadline)==1&&
+        change_scope(journal,journal,1,mask);
+}
 int nf_stage_generation_cleanup(int j){
  if(!private_dir(j))return 0;
  if(unlinkat(j,"." STAGE_NAME ".tmp",0))return errno==ENOENT;

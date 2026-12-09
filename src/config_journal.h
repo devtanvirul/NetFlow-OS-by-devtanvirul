@@ -74,6 +74,18 @@ int nf_stage_generation_snapshot(int journal,int dest);
  * Caller holds the same journal lock and authenticates the owner. */
 int nf_stage_generation_publish_bound(int journal,int source,const char *owner,const char *generation);
 int nf_stage_generation_snapshot_bound(int journal,int dest,const char *owner,const char *generation);
+/* Read-only exact byte-change classification. Return 1 and a possibly zero
+ * mask on valid inputs; on any invalid input return 0 and clear mask.
+ * Caller serializes all writers; candidate is exclusively owned/validated.
+ * Pending scope reads durable prior/next snapshots, never live files.
+ * These are planning helpers, not permission to apply a topology. */
+enum {
+ NF_CHANGE_NETWORK=1u<<0, NF_CHANGE_WIRELESS=1u<<1,
+ NF_CHANGE_FIREWALL=1u<<2, NF_CHANGE_DHCP=1u<<3,
+ NF_CHANGE_OPENNDS=1u<<4, NF_CHANGE_ALL=(1u<<5)-1u
+};
+int nf_live_change_scope(int active,int candidate,unsigned *mask);
+int nf_live_pending_scope(int journal,unsigned *mask);
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);
