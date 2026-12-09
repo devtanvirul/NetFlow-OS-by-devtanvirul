@@ -25,4 +25,5 @@ int nf_native_web_status(int ready,int64_t end_ms);
 /* Narrow IPv4-only policy readbacks; never alter UCI or sysctls. */
 int nf_native_offload_config(int64_t end_ms);
 int nf_native_network_profile(int guest,int64_t end_ms);
+int nf_native_dhcp_policy(int guest,int64_t end_ms);
 #endif

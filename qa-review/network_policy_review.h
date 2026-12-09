@@ -10,4 +10,6 @@
 int nf_network_inventory_parse(const char *,size_t,int guest);
 int nf_offload_config_parse(const char *,size_t);
 int nf_ipv6_kernel_observe(int64_t end_ms);
+/* Exact DHCP pool and explicit narrow IPv4 review mode, not active daemon proof. */
+int nf_dhcp_policy_parse(const char *,size_t,int guest);
 #endif

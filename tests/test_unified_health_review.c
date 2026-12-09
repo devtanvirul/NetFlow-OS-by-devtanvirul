@@ -27,6 +27,7 @@ int nf_dnsmasq_generation(pid_t p,int64_t end,uint64_t *g){*g=42;return p==42&&a
 int nf_opennds_generation(pid_t p,int64_t end,uint64_t *g){*g=(uint64_t)p;return p==43&&allow(10,end);}
 int nf_dhcp_dns_exclusive_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
 int nf_native_network_profile(int g,int64_t end){(void)g;return allow(6,end);}
+int nf_native_dhcp_policy(int g,int64_t end){(void)g;return allow(14,end);}
 int nf_native_offload_config(int64_t end){return allow(13,end);}
 int nf_observe_bridge_membership(int g,const nf_bridge_member *m,unsigned n,int64_t end){(void)g;(void)m;(void)n;return allow(7,end);}
 int nf_native_web_status(int ready,int64_t end){(void)ready;return allow(8,end);}
@@ -49,6 +50,7 @@ int main(void){
  for(failed_native=1;failed_native<=11;failed_native++)
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  failed_native=13;assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_GUARD,ms()+450));
+ failed_native=14;assert(!nf_unified_health_verify(&c,NF_RELOAD_DHCP,ms()+450));
  failed_native=0;
  fw_reads=0;fw_fail_at=2;
  assert(!nf_unified_health_verify(&c,NF_RELOAD_FIREWALL,ms()+1000)&&fw_reads==2);

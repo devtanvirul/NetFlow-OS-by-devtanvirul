@@ -7,6 +7,11 @@
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <net/if.h>
+#include <unistd.h>
 static json_object *get(json_object *o,const char *k,enum json_type type){
  json_object *v=NULL;
  return json_object_object_get_ex(o,k,&v)&&json_object_is_type(v,type)?v:NULL;
@@ -97,6 +102,66 @@ int nf_offload_config_parse(const char *data,size_t len){
  }
  return defaults==1&&mask==7;
 }
+
+/* Explicit narrow IPv4-only staged profile. UCI show is evidence of
+ * configuration, NOT loaded daemon state or actual protocol behavior.
+ * No guessed default values. Global options outside checked flags need
+ * independent proof. Reject every extra DHCP pool/host/relay section. */
+int nf_dhcp_policy_parse(const char *data,size_t len,int guest){
+ if(!data||!len||len>65536||memchr(data,0,len)||(guest!=0&&guest!=1))return 0;
+ const char *const sections[]={"@dnsmasq[0]","odhcpd","lan","subscriber","guest","wan"};
+ const char *const types[]={"dnsmasq","odhcpd","dhcp","dhcp","dhcp","dhcp"};
+ const char *const opts[]={"interface","start","limit","leasetime","ignore","dhcpv4","ra","dhcpv6","ndp"};
+ const char *const flags[]={"nonwildcard","localservice","authoritative"};
+ unsigned declared=0,masks[6]={0},lines=0;
+ const char *at=data,*end=data+len;
+ while(at<end){
+  const char *nl=memchr(at,'\n',(size_t)(end-at));
+  if(!nl||nl-at<8||nl-at>4096||++lines>4096||memcmp(at,"dhcp.",5))return 0;
+  const char *eqp=memchr(at,'=',(size_t)(nl-at));
+  if(!eqp||eqp<=at+5)return 0;
+  const char *dot=memchr(at+5,'.',(size_t)(eqp-at-5));
+  size_t sn=(size_t)((dot?dot:eqp)-(at+5)),vn=(size_t)(nl-eqp-1);
+  unsigned i=0;
+  while(i<6&&(strlen(sections[i])!=sn||memcmp(at+5,sections[i],sn)))i++;
+  if(i==6||(i==4&&!guest))return 0;
+  if(!dot){
+   if(declared&(1u<<i)||strlen(types[i])!=vn||memcmp(eqp+1,types[i],vn))return 0;
+   declared|=1u<<i;at=nl+1;continue;
+  }
+  if(!(declared&(1u<<i))||dot+1==eqp)return 0;
+  size_t on=(size_t)(eqp-dot-1);unsigned k=0;
+  const char *value=NULL;
+  if(i==0){
+   while(k<3&&(strlen(flags[k])!=on||memcmp(dot+1,flags[k],on)))k++;
+   if(k<3)value="1";
+   else {at=nl+1;continue;} /* independently qualify remaining globals */
+  }else if(i==1){
+   if(on==8&&!memcmp(dot+1,"maindhcp",8))value="0";
+   else {at=nl+1;continue;}
+  }else{
+   while(k<9&&(strlen(opts[k])!=on||memcmp(dot+1,opts[k],on)))k++;
+   if(k==9)return 0;
+   if(i==5&&k>=1&&k<=3)return 0;
+   switch(k){
+    case 0:value=sections[i];break;
+    case 1:value=i==3?"2":"100";break;
+    case 2:value=i==3?"253":"150";break;
+    case 3:value=i==2?"12h":"1h";break;
+    case 4:value=i==5?"1":"0";break;
+    case 5:value=i==5?"disabled":"server";break;
+    default:value="disabled";break;
+   }
+  }
+  if(!value||(masks[i]&(1u<<k))||vn!=strlen(value)+2||
+     eqp[1]!='\''||nl[-1]!='\''||memcmp(eqp+2,value,strlen(value)))return 0;
+  masks[i]|=1u<<k;
+  at=nl+1;
+ }
+ return declared==(guest?63u:47u)&&masks[0]==7&&masks[1]==1&&
+        masks[2]==511&&masks[3]==511&&masks[4]==(guest?511u:0u)&&masks[5]==497;
+}
+
 static int before(int64_t end){
  struct timespec t;
  return !clock_gettime(CLOCK_MONOTONIC,&t)&&(int64_t)t.tv_sec*1000+t.tv_nsec/1000000<end;
@@ -107,6 +172,32 @@ static int zero_forwarding(const char *path,int64_t end){
  int ok=fgetc(f)=='0'&&fgetc(f)=='\n'&&fgetc(f)==EOF&&!ferror(f)&&before(end);
  fclose(f);return ok;
 }
+/* Inspect all visible per-interface forwarding controls, including
+ * interfaces with no IPv6 address. Never write sysctls. */
+static int interface_forwarding(int64_t end){
+ int fd=open("/proc/sys/net/ipv6/conf",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ if(fd<0)return 0;
+ DIR *dir=fdopendir(fd);if(!dir){close(fd);return 0;}
+ unsigned count=0;int ok=0,all=0,def=0;
+ for(;;){
+  if(!before(end))break;
+  errno=0;struct dirent *e=readdir(dir);
+  if(!e){ok=!errno&&all&&def;break;}
+  if(!strcmp(e->d_name,".")||!strcmp(e->d_name,".."))continue;
+  size_t len=strlen(e->d_name);
+  if(!len||len>=IF_NAMESIZE||++count>256)break;
+  int dev=openat(fd,e->d_name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+  if(dev<0)break;
+  int f=openat(dev,"forwarding",O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+  close(dev);if(f<0)break;
+  char buf[8];ssize_t n=read(f,buf,sizeof buf);close(f);
+  if(n!=2||memcmp(buf,"0\n",2))break;
+  if(!strcmp(e->d_name,"all"))all=1;
+  if(!strcmp(e->d_name,"default"))def=1;
+ }
+ closedir(dir);return ok&&before(end);
+}
+
 static int ipv6_addresses(int64_t end){
  FILE *f=fopen("/proc/net/if_inet6","r");if(!f)return 0;
  char line[256];unsigned count=0;int ok=0;
@@ -124,11 +215,11 @@ static int ipv6_addresses(int64_t end){
 }
 int nf_ipv6_kernel_observe(int64_t end){
  /* No sysctl mutation. IPv6-off entirely is unqualified if proc state
-  * cannot be read. Scope only global addresses and all/default forwarding. */
+  * cannot be read. Scope global addresses and visible per-interface forwarding. */
  for(unsigned j=0;j<2;j++){
   if(!zero_forwarding("/proc/sys/net/ipv6/conf/all/forwarding",end)||
      !zero_forwarding("/proc/sys/net/ipv6/conf/default/forwarding",end)||
-     !ipv6_addresses(end))return 0;
+     !interface_forwarding(end)||!ipv6_addresses(end))return 0;
  }
  return before(end);
 }
