@@ -60,7 +60,8 @@ int main(int argc,char **argv){
        "/etc/init.d/odhcpd restart\n"
        "/etc/init.d/opennds start\n"
        "/etc/init.d/netflow-web start\n");
- assert(p.ready==8&&p.guards==35);
+ /* Nine outer guard checks plus two checks for each of nine commands. */
+ assert(p.ready==8&&p.guards==27);
  p=(probe){.deny=1,.reject=NF_RELOAD_CHECK_GUARD};
  assert(!nf_topology_service_step(&c,NF_RELOAD_NETWORK));calls("");
  p=(probe){.deny=1,.reject=NF_RELOAD_NETWORK};
