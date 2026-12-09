@@ -10,6 +10,7 @@
 #include "web_listener_observe.h"
 #include "dhcp_identity.h"
 #include "nds_absence_review.h"
+#include "network_policy_review.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -24,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 #define NF_CAPTURE_MAX 262144u
-typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB } read_op;
+typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN,READ_WEB,READ_STOCK_WEB,READ_NETWORK,READ_FW_CONFIG } read_op;
 static int64_t ms(void){
  struct timespec t;
  if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
@@ -50,7 +51,9 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  char *const wan[]={"/bin/ubus","call","network.interface.wan","status",NULL};
  char *const web[]={"/bin/ubus","call","service","list","{\"name\":\"netflow-web\"}",NULL};
  char *const stock[]={"/bin/ubus","call","service","list","{\"name\":\"uhttpd\"}",NULL};
- char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:ctl;
+ char *const network[]={"/bin/ubus","call","network.interface","dump",NULL};
+ char *const fwconfig[]={"/sbin/uci","-q","show","firewall",NULL};
+ char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:op==READ_WEB?web:op==READ_STOCK_WEB?stock:op==READ_NETWORK?network:op==READ_FW_CONFIG?fwconfig:ctl;
  char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  pid_t parent=getpid(),pid=fork();
  if(!pid){
@@ -170,4 +173,17 @@ int nf_native_web_status(int ready,int64_t end){
     nf_native_web_inventory(&b,end)==NF_SERVICE_RUNNING&&a.admin==b.admin&&a.portal==b.portal&&
     nf_uhttpd_generation(b.admin,end,&ag2)==1&&ag==ag2&&
     nf_uhttpd_generation(b.portal,end,&pg2)==1&&pg==pg2&&before(end);
+}
+int nf_native_offload_config(int64_t end){
+ char *buf=malloc(65537);if(!buf)return 0;
+ size_t len;int ok=capture(READ_FW_CONFIG,buf,65537,&len,end)&&nf_offload_config_parse(buf,len)&&before(end);
+ free(buf);return ok;
+}
+int nf_native_network_profile(int guest,int64_t end){
+ if(guest!=0&&guest!=1)return 0;
+ char *buf=malloc(65537);if(!buf)return 0;
+ size_t len;int ok=capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_inventory_parse(buf,len,guest)&&
+    nf_ipv6_kernel_observe(end)==1&&nf_native_wired_status(guest,end)==1&&
+    capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_inventory_parse(buf,len,guest)&&before(end);
+ free(buf);return ok;
 }

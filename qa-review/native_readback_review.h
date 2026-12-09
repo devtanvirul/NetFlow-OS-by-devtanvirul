@@ -22,4 +22,7 @@ int nf_native_wired_status(int guest,int64_t end_ms);
 nf_service_inventory_state nf_native_web_inventory(nf_web_pids *out,int64_t end_ms);
 /* Inventory, identity, listener ownership and absence; not TLS or CGI proof. */
 int nf_native_web_status(int ready,int64_t end_ms);
+/* Narrow IPv4-only policy readbacks; never alter UCI or sysctls. */
+int nf_native_offload_config(int64_t end_ms);
+int nf_native_network_profile(int guest,int64_t end_ms);
 #endif

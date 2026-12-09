@@ -21,7 +21,8 @@ static int proof(nf_unified_health *c,nf_health_proof what,pid_t pid,int64_t end
 }
 static int guard(nf_unified_health *c,int64_t end){
  nf_nft_guard_inventory i;
- return proof(c,NF_PROOF_CONTAINMENT,0,end,NULL)&&nf_native_guard_observe(&i,end)==1&&before(end);
+ return nf_native_offload_config(end)==1&&proof(c,NF_PROOF_CONTAINMENT,0,end,NULL)&&
+  nf_native_guard_observe(&i,end)==1&&before(end);
 }
 static int firewall(nf_unified_health *c,int64_t end){
  return nf_native_fw4_postreload_observe(end)==1&&
@@ -30,7 +31,7 @@ static int firewall(nf_unified_health *c,int64_t end){
 }
 static int network(nf_unified_health *c,int64_t end){
  return proof(c,NF_PROOF_NETWORK,0,end,NULL)&&
-  nf_native_wired_status(c->guest,end)==1&&
+  nf_native_network_profile(c->guest,end)==1&&
   nf_observe_bridge_membership(c->guest,c->members,c->member_count,end)==1;
 }
 static int dhcp(nf_unified_health *c,int64_t end){

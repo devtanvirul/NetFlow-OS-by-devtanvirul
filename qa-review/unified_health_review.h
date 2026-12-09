@@ -8,8 +8,9 @@
  * provider is NOT implemented here; it must supply independently qualified
  * evidence (not configuration intent or command exit). No production caller.
  * Guard proof includes continuous containment and disabled hardware offload.
- * Network proof includes native netifd DHCP provenance, wireless inventory,
- * DSA/VLAN and IPv6 policy. DHCP proof includes exclusive socket ownership,
+ * Network proof includes live DHCP provenance, wireless inventory,
+ * DSA/VLAN and IPv6 packet isolation beyond the narrow IPv4-only
+ * native inventory/address/forwarding readbacks. DHCP proof includes exclusive socket ownership,
  * interface policy, protocol responses and odhcpd state beyond native checks. Firewall proof includes exact
  * fw4 chains and local input policy beyond the required native prefix
  * checks. Firewall and final health both require the narrow empty-heartbeat

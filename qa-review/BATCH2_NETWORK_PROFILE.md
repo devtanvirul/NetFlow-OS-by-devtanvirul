@@ -1,0 +1,7 @@
+# Batch 2 — native network review profile
+
+The pinned OpenWrt config_generate can add LAN ip6assign=60 and WAN6 DHCPv6. The current renderer does not itself establish a complete IPv6 policy. This review does NOT change that policy, disable IPv6, change firmware, or approve activation. It fails closed on unqualified logical interface inventory, IPv6 prefix/assignment, non-link-local kernel IPv6 addresses, IPv6 all/default forwarding, or missing/unsafe explicit fw4 offload settings. Existing nft no-flowtable and supplemental hardware-offload/continuous containment gates remain mandatory.
+
+Exact source-derived status checks apply to fresh wired IPv4 DHCP with loopback, LAN, subscriber, WAN, optional guest only. PPPoE, WISP, IPv6 routed operation, wireless provenance, DSA/VLAN, odhcpd and actual native DNS sockets are not qualified. Host fixtures are not native OpenWrt. Kernel link-local addresses are permitted here; DNS service checks separately reject IPv6 service sockets. No claim that current stock native config meets this profile. An explicit IPv6 policy and native verification are required before any topology activation. Do not quietly disable IPv6 or modify router features to make a test pass.
+
+Next: review integrated warm-boot blocker using existing evidence, not repeated builds. Separate owner authorization required for firmware build; spare target and private QA retention repository remain unavailable. Final BIN remains unqualified.
