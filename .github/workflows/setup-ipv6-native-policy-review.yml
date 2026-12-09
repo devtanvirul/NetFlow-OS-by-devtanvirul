@@ -1,0 +1,22 @@
+name: NetFlow native IPv6 boundary review
+on:
+  push:
+    branches: [setup-ipv6-native-policy-review]
+permissions:
+  contents: read
+jobs:
+  ipv6-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev nftables iproute2 iputils-ping util-linux
+      - name: Check changed policy and actual isolated IPv6 forwarding
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/fw4_policy_review.c -ljson-c -o "$RUNNER_TEMP/fw4.so"
+          sudo unshare --net -- python3 tests/native-openwrt/fw4_policy_readback.py "$RUNNER_TEMP/fw4.so"
+          sudo unshare --net -- python3 tests/native-openwrt/ipv6_native_boundary.py

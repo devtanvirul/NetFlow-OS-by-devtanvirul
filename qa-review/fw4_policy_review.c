@@ -42,6 +42,10 @@ static const char *const input[]={
  "[" M("iifname","==","br-subscriber") "," IP("saddr",PREFIX("10.77.30.0")) "," PORT("8080") "," DROP "]"
 };
 static const char *const forward[]={
+ "[" M("iifname","==","br-subscriber") "," M("nfproto","==","ipv6") "," DROP "]",
+ "[" M("oifname","==","br-subscriber") "," M("nfproto","==","ipv6") "," DROP "]",
+ "[" M("iifname","==","br-guest") "," M("oifname","==","br-lan") "," M("nfproto","==","ipv6") "," DROP "]",
+ "[" M("iifname","==","br-lan") "," M("oifname","==","br-guest") "," M("nfproto","==","ipv6") "," DROP "]",
  "[" M("iifname","==","br-subscriber") "," M("iifname","!=","@nf_alive") "," DROP "]",
  "[" M("oifname","==","br-subscriber") "," M("oifname","!=","@nf_alive") "," DROP "]"
 };
@@ -100,12 +104,12 @@ int nf_fw4_policy_parse(const char *text,size_t len){
     const char *const names[]={"family","table","chain","handle","expr","comment"};
     if(eq(o,"chain","input")&&ni<8){
      if(!(chains&1)||!allowed(o,names,6)||!same_expr(o,input[ni++]))goto done;
-    }else if(eq(o,"chain","forward")&&nf<2){
+    }else if(eq(o,"chain","forward")&&nf<sizeof forward/sizeof forward[0]){
      if(!(chains&2)||!allowed(o,names,6)||!same_expr(o,forward[nf++]))goto done;
     }
    }
   }
  }
- ok=meta==1&&table==1&&set==1&&chains==3&&ni==8&&nf==2;
+ ok=meta==1&&table==1&&set==1&&chains==3&&ni==8&&nf==sizeof forward/sizeof forward[0];
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }

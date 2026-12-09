@@ -1,3 +1,12 @@
+## Owner-approved IPv6 native boundary — 2026-12-09
+
+- Owner approved safe dual-stack direction and native development; firmware build/production access explicitly prohibited. [IPv6 policy and staged boundary](qa-review/IPV6_PRODUCT_POLICY.md).
+- Packaged fw4 forward prefix adds subscriber IPv6 default deny independently of heartbeat and guest/admin routed IPv6 isolation; ordered readback updated. New affected-only isolated nft/IPv6 packet CI pending. No new PASS claimed. Prior exact host baseline f08f1f7df7b2455a9d0db7d2b8a0b7094b86b1ff run 48276407474 remains verified.
+- Next inspect exact new CI; then implement trusted snapshot-bound native evidence integration. Full IPv6 identity/RA/DHCPv6/NDP/PD, portal/accounting, native L2 and management qualification remain pending. No silent global disable or activation permission.
+- Warm reboot, private QA retention, spare target and explicit build approval remain blockers; no firmware/SDK/QEMU, main merge, release or production contact. Final BIN NOT QUALIFIED.
+
+---
+
 ## Final qualification preparation — verified host baseline — 2026-12-09
 
 - Latest exact tested source `f08f1f7df7b2455a9d0db7d2b8a0b7094b86b1ff`, tree `208c5fc1ddfab522601f5e60ac04ec3e0e9bf866`, [run 48276407474/job 148207245080](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48276407474/job/148207245080) terminal SUCCESS: affected terminal guard/receipt recovery and staged host compile; not native runtime or activation qualification. Earlier bridge and three-mode DHCP policy review run 48273104192 remains PASS. Earlier firewall-only recovery run 48275598291 remains PASS.

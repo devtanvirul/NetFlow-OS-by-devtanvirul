@@ -4,7 +4,7 @@
 #include <stddef.h>
 /* Review-only post-reload snapshot check. Requires complete successful
  * nft -j list ruleset from the trusted namespace. Checks the exact first
- * eight input and first two forward rules from approved NetFlow includes,
+ * eight input and first six forward rules from approved NetFlow includes,
  * base-chain metadata, and empty timeout ifname heartbeat set. Rejects
  * flowtables. No proof of subsequent stock policy, other base chains,
  * hardware offload, ongoing containment or authenticated connectivity.

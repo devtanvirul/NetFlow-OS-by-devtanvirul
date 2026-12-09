@@ -62,3 +62,15 @@ bad['nftables'].append({'flowtable':{'family':'inet','table':'fw4','name':'unsaf
 assert not probe(bad)
 assert not probe(json.dumps(base).encode()[:-1])
 print('PASS: preceding accept, reordered/missing rule, populated heartbeat, wrong hook/priority, missing timeout and flowtable rejection')
+
+# Every new IPv6 boundary rule must be present and ahead of the stock policy.
+forward=[i for i,x in enumerate(base['nftables']) if 'rule' in x and x['rule']['chain']=='forward']
+assert len(forward)==7  # six candidate rules plus established/related
+for i in forward[:4]:
+    bad=copy.deepcopy(base)
+    bad['nftables'].pop(i)
+    assert not probe(bad)
+bad=copy.deepcopy(base)
+bad['nftables'][forward[0]],bad['nftables'][forward[1]]=bad['nftables'][forward[1]],bad['nftables'][forward[0]]
+assert not probe(bad)
+print('PASS: mandatory ordered IPv6 boundary rules')

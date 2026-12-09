@@ -1,3 +1,10 @@
 # Candidate forward include. Requires flow offloading disabled.
+# Owner-approved dual-stack direction: subscriber IPv6 forwarding is denied
+# until IPv6 billing, lease identity, accounting and portal are qualified.
+# These rules are independent of the IPv4 enforcement heartbeat.
+iifname "br-subscriber" meta nfproto ipv6 drop
+oifname "br-subscriber" meta nfproto ipv6 drop
+iifname "br-guest" oifname "br-lan" meta nfproto ipv6 drop
+iifname "br-lan" oifname "br-guest" meta nfproto ipv6 drop
 iifname "br-subscriber" iifname != @nf_alive drop
 oifname "br-subscriber" oifname != @nf_alive drop
