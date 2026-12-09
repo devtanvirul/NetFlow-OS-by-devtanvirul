@@ -35,7 +35,22 @@ def connect(path, deadline):
             time.sleep(.05)
     raise TimeoutError('socket readiness')
 
-def sample(path):
+INSTRUCTION_ADDR = 0x0293d01e
+
+def parse_instruction_bytes(raw):
+    values = []
+    if not isinstance(raw, str):
+        return None
+    for line in raw.strip().splitlines():
+        m = re.fullmatch(r'\s*(?:0x)?([0-9a-fA-F]+):\s+((?:0x[0-9a-fA-F]{2}\s*)+)', line)
+        if not m or int(m[1], 16) != INSTRUCTION_ADDR + len(values):
+            return None
+        values.extend(re.findall(r'0x([0-9a-fA-F]{2})', m[2]))
+        if len(values) > 15:
+            return None
+    return ''.join(values).lower() if len(values) == 15 else None
+
+def sample(path, capture_bytes=True):
     with connect(path, time.monotonic()+2) as s, s.makefile('rb') as reader:
         def receive():
             line = reader.readline(32769)
@@ -65,25 +80,42 @@ def sample(path):
         # region observed in the failing x86 lab. This harness accepts only
         # the pinned unmodified stock image; full stock samples may be printed.
         disasm=None
+        instruction_bytes=None
         if (pc and pc[1]=='EIP' and cr0 and int(cr0[1],16)&0x80000001==1
             and re.search(r'(?mi)^CS[ \t]*=[0-9a-f]{4}[ \t]+00000000[ \t]+ffffffff[ \t]+[0-9a-f]{8}[^\n]*\bCS32\b',reg)
             and 0x01000000 <= int(pc[2],16) <= 0x04000000-256):
             disasm=cmd('human-monitor-command', {'command-line':'x/10i $eip'})
+            # Authenticated stock only: one exact 15-byte instruction window.
+            # Never read candidate data, arbitrary addresses or MMIO.
+            if (capture_bytes and state == 'running'
+                    and int(pc[2], 16) == INSTRUCTION_ADDR
+                    and isinstance(disasm, str)
+                    and 'Asm output not supported' in disasm):
+                try:
+                    raw = cmd('human-monitor-command',
+                              {'command-line':'xp/15bx 0x0293d01e'})
+                    instruction_bytes = parse_instruction_bytes(raw)
+                except (OSError, ValueError, TimeoutError):
+                    instruction_bytes = None
         return {'status':state if state in ('running','paused','shutdown','prelaunch') else 'other',
                 'pc':pc[1]+'='+pc[2].lower() if pc else 'unavailable',
                 'cr0':cr0[1].lower() if cr0 else 'unavailable',
                 'registers':reg,
                 'disassembly':disasm,
+                'instruction_bytes':instruction_bytes,
                 'disassembly_note':None if disasm is not None else 'outside approved flat 32-bit early-boot RAM range'}
 
 def series(path, label, origin):
+    capture_bytes=True
     for i in range(COUNT):
         due=origin+i*SPAN/(COUNT-1)
         time.sleep(max(0,due-time.monotonic()))
         try:
-            data=sample(path)
+            data=sample(path,capture_bytes)
         except (OSError,ValueError,TimeoutError,TypeError,AttributeError):
             data={'status':'sample-unavailable'}
+        if data.get('instruction_bytes') is not None:
+            capture_bytes=False
         # Full stock-only register/disassembly output; no guest disk/config dump.
         registers=data.pop('registers',None)
         disassembly=data.pop('disassembly',None)
