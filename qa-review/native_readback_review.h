@@ -15,4 +15,7 @@ int nf_native_nds_control_ready(int64_t end_ms);
 /* Requires quarantine AND exact approved empty-heartbeat post-reload
  * fw4 policy in one complete snapshot. Not a running-heartbeat profile. */
 int nf_native_fw4_postreload_observe(int64_t end_ms);
+/* Compare two netifd status captures with validated kernel WAN topology.
+ * Still requires independently qualified live DHCP client/lease freshness. */
+int nf_native_wired_status(int guest,int64_t end_ms);
 #endif

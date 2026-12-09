@@ -260,7 +260,7 @@ static int collect_wired(int guest,struct snapshot s[4],int64_t end){
   for(unsigned j=0;j<i;j++)if(s[i].index==s[j].index)return 0;
  return 1;
 }
-int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms){
+static int wired_match(int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms){
  if(guest!=0&&guest!=1)return 0;
  int64_t start=millis();if(start<0||end_ms<=start)return 0;
  if(end_ms-start>1500)end_ms=start+1500;
@@ -269,8 +269,20 @@ int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms){
  for(unsigned i=0;i<3u+(unsigned)guest;i++)
   if(a[i].index!=b[i].index||a[i].prefix!=b[i].prefix||
      a[i].local.s_addr!=b[i].local.s_addr||a[i].gateway.s_addr!=b[i].gateway.s_addr)return 0;
+ if(local){
+  struct in_addr l,g;
+  if(!gateway||inet_pton(AF_INET,local,&l)!=1||inet_pton(AF_INET,gateway,&g)!=1||
+     b[0].local.s_addr!=l.s_addr||b[0].gateway.s_addr!=g.s_addr||b[0].prefix!=prefix)return 0;
+ }
  int64_t finish=millis();
  return finish>=start&&finish<end_ms;
+}
+int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms){
+ return wired_match(guest,NULL,0,NULL,end_ms);
+}
+int nf_observe_wired_dhcp_match(int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms){
+ if(!local||!gateway||prefix<1||prefix>32)return 0;
+ return wired_match(guest,local,prefix,gateway,end_ms);
 }
 
 static int add_expected(struct bridge_layout *l,const char *name,unsigned master,unsigned bridge){

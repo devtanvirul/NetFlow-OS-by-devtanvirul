@@ -28,7 +28,7 @@ static int firewall(nf_unified_health *c,int64_t end){
 }
 static int network(nf_unified_health *c,int64_t end){
  return proof(c,NF_PROOF_NETWORK,0,end,NULL)&&
-  nf_observe_wired_dhcp_topology(c->guest,end)==1&&
+  nf_native_wired_status(c->guest,end)==1&&
   nf_observe_bridge_membership(c->guest,c->members,c->member_count,end)==1;
 }
 static int dhcp(nf_unified_health *c,int64_t end){

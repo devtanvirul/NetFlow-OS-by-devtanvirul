@@ -15,6 +15,8 @@ nf_uplink_ipv4_result nf_observe_uplink_ipv4(const char *name,int guest);
  * netifd lease origin, IPv6, link carrier, connectivity or activation proof.
  * Absolute monotonic deadline, internally capped at 1500 ms. */
 int nf_observe_wired_dhcp_topology(int guest,int64_t end_ms);
+/* Match the same validated kernel snapshot against trusted netifd fields. */
+int nf_observe_wired_dhcp_match(int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms);
 /* Fixed Cudy logical port layout plus caller-verified wireless inventory.
  * Inventory is trusted native state, never request input. All expected
  * members must exist and be attached exactly; unexpected members fail.

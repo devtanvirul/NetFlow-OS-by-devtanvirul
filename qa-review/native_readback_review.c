@@ -5,6 +5,8 @@
 #endif
 #include "native_readback_review.h"
 #include "fw4_policy_review.h"
+#include "netifd_wan_review.h"
+#include "uplink_observation.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -19,7 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 #define NF_CAPTURE_MAX 262144u
-typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL } read_op;
+typedef enum { READ_NFT,READ_DNS,READ_NDS,READ_CONTROL,READ_WAN } read_op;
 static int64_t ms(void){
  struct timespec t;
  if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;
@@ -42,7 +44,8 @@ static int capture(read_op op,char *out,size_t cap,size_t *len,int64_t end){
  char *const dns[]={"/bin/ubus","call","service","list","{\"name\":\"dnsmasq\"}",NULL};
  char *const nds[]={"/bin/ubus","call","service","list","{\"name\":\"opennds\"}",NULL};
  char *const ctl[]={"/usr/libexec/netflow-candidate/reconcile-nds","--nds-ready",NULL};
- char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:ctl;
+ char *const wan[]={"/bin/ubus","call","network.interface.wan","status",NULL};
+ char *const *argv=op==READ_NFT?nft:op==READ_DNS?dns:op==READ_NDS?nds:op==READ_WAN?wan:ctl;
  char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  pid_t parent=getpid(),pid=fork();
  if(!pid){
@@ -119,4 +122,16 @@ nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *
 int nf_native_nds_control_ready(int64_t end_ms){
  char buf[2];size_t n;
  return capture(READ_CONTROL,buf,sizeof buf,&n,end_ms)&&n==0&&before(end_ms);
+}
+int nf_native_wired_status(int guest,int64_t end_ms){
+ if(guest!=0&&guest!=1)return 0;
+ char *buf=malloc(65537);
+ if(!buf)return 0;
+ size_t n;nf_netifd_wan a,b;
+ int ok=capture(READ_WAN,buf,65537,&n,end_ms)&&nf_netifd_wan_parse(buf,n,guest,&a)&&
+        nf_observe_wired_dhcp_match(guest,a.local,a.prefix,a.gateway,end_ms)==1&&
+        capture(READ_WAN,buf,65537,&n,end_ms)&&nf_netifd_wan_parse(buf,n,guest,&b)&&
+        !strcmp(a.local,b.local)&&!strcmp(a.gateway,b.gateway)&&!strcmp(a.server,b.server)&&
+        a.prefix==b.prefix&&a.lease==b.lease&&before(end_ms);
+ free(buf);return ok;
 }

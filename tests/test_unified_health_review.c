@@ -23,7 +23,7 @@ int nf_native_fw4_postreload_observe(int64_t end){return ++fw_reads!=fw_fail_at&
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
 int nf_dnsmasq_identity(pid_t p,int64_t end){return p==42&&allow(4,end);}
 int nf_dhcp_dns_owned_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
-int nf_observe_wired_dhcp_topology(int g,int64_t end){(void)g;return allow(6,end);}
+int nf_native_wired_status(int g,int64_t end){(void)g;return allow(6,end);}
 int nf_observe_bridge_membership(int g,const nf_bridge_member *m,unsigned n,int64_t end){(void)g;(void)m;(void)n;return allow(7,end);}
 int nf_web_listener_observe(int ready,int64_t end){(void)ready;return allow(8,end);}
 static int proof(void *ctx,nf_health_proof what,pid_t p,int64_t end,uint64_t *g){
