@@ -140,7 +140,7 @@ int nf_live_recover(int d,int l,nf_reload_fn reload,void *ctx){
  free(buf);
  return ok&&reload(ctx)&&live_finish(d,0);
 }
-static int live_begin(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx){
+static int live_begin(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx,nf_reload_fn recover,void *recover_ctx){
  if(!live_distinct(d,l)||!private_dir(c)||!live_distinct(c,l)||!reload||deadline<=0)return 0;
  struct stat a,b;if(fstat(d,&a)||fstat(c,&b)||(a.st_dev==b.st_dev&&a.st_ino==b.st_ino))return 0;
  int64_t old;char receipt[65];if(live_pending(d,&old)!=0||nf_live_receipt(d,receipt)!=0)return 0;
@@ -163,20 +163,27 @@ static int live_begin(int d,int l,int c,int64_t deadline,const char *id,const ch
  if(ok&&decision)ok=decision(decision_ctx,deadline);
  if(ok)ok=reload(ctx);
  if(ok&&decision)ok=decision(decision_ctx,deadline);
- if(!ok)nf_live_recover(d,l,reload,ctx);
+ if(!ok){
+  if(recover)(void)recover(recover_ctx);
+  else (void)nf_live_recover(d,l,reload,ctx);
+ }
  return ok;
 }
 int nf_live_begin(int d,int l,int c,int64_t deadline,nf_reload_fn reload,void *ctx){
- return live_begin(d,l,c,deadline,NULL,NULL,reload,ctx,NULL,NULL);
+ return live_begin(d,l,c,deadline,NULL,NULL,reload,ctx,NULL,NULL,NULL,NULL);
 }
 int nf_live_begin_bound(int d,int l,int c,int64_t deadline,const char *id,nf_reload_fn reload,void *ctx){
- return valid_tx_id(id)&&live_begin(d,l,c,deadline,id,NULL,reload,ctx,NULL,NULL);
+ return valid_tx_id(id)&&live_begin(d,l,c,deadline,id,NULL,reload,ctx,NULL,NULL,NULL,NULL);
 }
 int nf_live_begin_owned(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx){
- return valid_tx_id(id)&&valid_tx_id(owner)&&live_begin(d,l,c,deadline,id,owner,reload,ctx,NULL,NULL);
+ return valid_tx_id(id)&&valid_tx_id(owner)&&live_begin(d,l,c,deadline,id,owner,reload,ctx,NULL,NULL,NULL,NULL);
 }
 int nf_live_begin_owned_guarded(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx){
- return decision&&valid_tx_id(id)&&valid_tx_id(owner)&&live_begin(d,l,c,deadline,id,owner,reload,ctx,decision,decision_ctx);
+ return decision&&valid_tx_id(id)&&valid_tx_id(owner)&&live_begin(d,l,c,deadline,id,owner,reload,ctx,decision,decision_ctx,NULL,NULL);
+}
+int nf_live_begin_owned_guarded_recovery(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx,nf_reload_fn recover,void *recover_ctx){
+ return decision&&recover&&valid_tx_id(id)&&valid_tx_id(owner)&&
+   live_begin(d,l,c,deadline,id,owner,reload,ctx,decision,decision_ctx,recover,recover_ctx);
 }
 int nf_live_poll(int d,int l,int64_t now,nf_reload_fn reload,void *ctx){
  if(!live_distinct(d,l)||!reload)return -1;
@@ -343,6 +350,12 @@ int nf_live_prior_matches(int journal,int active){
  int64_t deadline;
  return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
         change_scope(journal,active,"prior.","",&mask)&&mask==0;
+}
+int nf_live_next_matches(int journal,int active){
+ unsigned mask;
+ int64_t deadline;
+ return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
+        change_scope(journal,active,"next.","",&mask)&&mask==0;
 }
 int nf_stage_generation_cleanup(int j){
  if(!private_dir(j))return 0;

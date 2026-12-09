@@ -52,6 +52,12 @@ typedef int (*nf_decision_fn)(void *ctx,int64_t deadline);
  * reload, and after reload. On rejection after marker, recover independently
  * of the session. Caller must retain the forwarding guard until reconciliation. */
 int nf_live_begin_owned_guarded(int journal,int active,int candidate,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx);
+/* Review adapter: explicit complete recovery handler on publication failure,
+ * including failures before the pending marker. It must inspect the journal,
+ * establish containment, restore/reload independently of the session and
+ * leave pending intact on failure. Return value of begin remains failure.
+ * Existing entry points retain their previous rollback behavior. */
+int nf_live_begin_owned_guarded_recovery(int journal,int active,int candidate,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx,nf_reload_fn recover,void *recover_ctx);
 int nf_live_confirm_guarded(int journal,int active,int64_t now,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx);
 /* Terminal receipt: 0 none, 1 confirmed, 2 rolled back, -1 invalid or
  * directory sync failure. Positive results require a durable terminal rename.
@@ -88,6 +94,7 @@ int nf_live_change_scope(int active,int candidate,unsigned *mask);
 int nf_live_pending_scope(int journal,unsigned *mask);
 /* Exact prior/live equality while a valid pending marker still exists. */
 int nf_live_prior_matches(int journal,int active);
+int nf_live_next_matches(int journal,int active);
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);
