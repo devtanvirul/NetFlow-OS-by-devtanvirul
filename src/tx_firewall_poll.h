@@ -32,4 +32,30 @@ static inline int nf_tx_firewall_finish(int j,int l,nf_reload_fn close_guard,
  }
  return 1;
 }
+/* Installed path only. Write the release obligation before the receipt
+ * can be acknowledged. Recheck exact saved files and health on every
+ * retry, including after process death between audit ack and guard open.
+ * Release-open callback is separate from ordinary marker-free open.
+ * Runtime and new transactions remain blocked until durable clear. */
+static inline int nf_tx_firewall_finish_durable(int j,int l,nf_reload_fn close_guard,
+ nf_reload_fn health,nf_reload_fn audit,nf_reload_fn open_guard,nf_reload_fn open_release,void *ctx){
+ if(!close_guard||!health||!audit||!open_guard||!open_release||close_guard(ctx)!=1)return 0;
+ char id[65],release[65],after[65];int receipt=nf_live_receipt(j,id);
+ int obligation=nf_live_release_status(j,release);
+ if(receipt<0||obligation<0)goto failed;
+ if(receipt){
+  if(!nf_live_firewall_receipt_matches(j,l,receipt)||health(ctx)!=1||
+     !nf_live_release_prepare(j,l,receipt,id)||audit(ctx)!=1)goto failed;
+  obligation=receipt;
+  for(unsigned i=0;i<65;i++)release[i]=id[i];
+ }else if(!obligation){
+  if(health(ctx)==1&&nf_live_receipt(j,after)==0&&nf_live_release_status(j,after)==0&&open_guard(ctx)==1)return 1;
+  goto failed;
+ }
+ if(nf_live_receipt(j,after)!=0||!nf_live_release_matches(j,l,obligation,release)||
+    health(ctx)!=1||!nf_live_release_matches(j,l,obligation,release)||
+    open_release(ctx)!=1||!nf_live_release_clear(j,l,obligation,release))goto failed;
+ return 1;
+ failed:(void)close_guard(ctx);return 0;
+}
 #endif

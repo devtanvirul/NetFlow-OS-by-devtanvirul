@@ -67,8 +67,8 @@ static inline int nf_runtime_tx_enter(int state,int *held){
  }
  if(fstatat(state,"uci-journal",&path,AT_SYMLINK_NOFOLLOW)||
     !nf_runtime_tx_private_dir(&path)||actual.st_dev!=path.st_dev||actual.st_ino!=path.st_ino)goto done;
- const char *const markers[]={"live.pending","live.confirmed","live.rolledback"};
- for(unsigned i=0;i<3;i++){
+ const char *const markers[]={"live.pending","live.confirmed","live.rolledback","live.release"};
+ for(unsigned i=0;i<4;i++){
   /* Any object at a marker name blocks policy, including a broken link. */
   if(!fstatat(d,markers[i],&st,AT_SYMLINK_NOFOLLOW)){rc=0;goto done;}
   if(errno!=ENOENT)goto done;

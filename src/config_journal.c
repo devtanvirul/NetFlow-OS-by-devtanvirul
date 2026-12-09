@@ -143,7 +143,8 @@ int nf_live_recover(int d,int l,nf_reload_fn reload,void *ctx){
 static int live_begin(int d,int l,int c,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx,nf_reload_fn recover,void *recover_ctx){
  if(!live_distinct(d,l)||!private_dir(c)||!live_distinct(c,l)||!reload||deadline<=0)return 0;
  struct stat a,b;if(fstat(d,&a)||fstat(c,&b)||(a.st_dev==b.st_dev&&a.st_ino==b.st_ino))return 0;
- int64_t old;char receipt[65];if(live_pending(d,&old)!=0||nf_live_receipt(d,receipt)!=0)return 0;
+ int64_t old;char receipt[65];if(live_pending(d,&old)!=0||nf_live_receipt(d,receipt)!=0||
+    nf_live_release_status(d,receipt)!=0)return 0;
  char *buf=malloc(LIMIT+1);if(!buf)return 0;
  char name[32],marker[192];int ok=1;
  /* Durable originals and exact candidate snapshots before the first live write. */
@@ -427,7 +428,8 @@ int nf_live_firewall_recover(int d,int l,nf_reload_fn reload,void *ctx){
  if(!live_distinct(d,l)||!reload)return 0;
  int64_t deadline;int rc=live_pending(d,&deadline);
  if(rc==0)return 1;
- if(rc!=1||!firewall_recovery_bound(d,l))return 0;
+ char release[65];
+ if(rc!=1||nf_live_release_status(d,release)!=0||!firewall_recovery_bound(d,l))return 0;
  if(!nf_live_prior_matches(d,l)){
   char *buf=malloc(LIMIT+1);if(!buf)return 0;
   int ok=transfer(d,"prior.firewall",l,"firewall",buf);
@@ -444,7 +446,8 @@ int nf_live_firewall_poll(int d,int l,int64_t now,nf_reload_fn reload,void *ctx)
  if(!live_distinct(d,l)||!reload)return -1;
  int64_t deadline;int rc=live_pending(d,&deadline);
  if(rc<=0)return rc;
- if(!firewall_recovery_bound(d,l))return -1;
+ char release[65];
+ if(nf_live_release_status(d,release)!=0||!firewall_recovery_bound(d,l))return -1;
  if(now>=0&&now<deadline)return 0;
  return nf_live_firewall_recover(d,l,reload,ctx)?1:-1;
 }
@@ -457,6 +460,44 @@ int nf_live_firewall_receipt_matches(int d,int l,int outcome){
         nf_live_receipt(d,id)==outcome&&
         change_scope(d,d,"prior.","next.",&scope)&&!(scope&~(unsigned)NF_CHANGE_FIREWALL)&&
         change_scope(d,l,outcome==1?"next.":"prior.","",&active)&&active==0;
+}
+/* A separate durable release obligation survives receipt acknowledgement.
+ * All callers hold the exclusive journal flock. A release marker is not
+ * evidence of audit commit while its terminal receipt remains present.
+ * The marker binds outcome/ID to the existing immutable prior/next files;
+ * a new transaction cannot replace them until release completes. */
+int nf_live_release_status(int d,char id[65]){
+ if(!private_dir(d)||!id)return -1;
+ id[0]=0;char buf[80],canonical[80],actual[65];size_t n=0;int outcome=0;
+ int rc=safe_read(d,"live.release",buf,sizeof buf,&n);
+ if(rc<=0)return rc;
+ if(sscanf(buf,"%d %64s",&outcome,id)!=2||(outcome!=1&&outcome!=2)||!valid_tx_id(id)||
+    snprintf(canonical,sizeof canonical,"%d %s\n",outcome,id)!=(int)n||memcmp(buf,canonical,n))return -1;
+ int64_t deadline;
+ if(live_pending(d,&deadline)!=0)return -1;
+ int receipt=nf_live_receipt(d,actual);
+ if(receipt<0||(receipt&&(receipt!=outcome||strcmp(id,actual)))||fsync(d))return -1;
+ return outcome;
+}
+int nf_live_release_prepare(int d,int l,int outcome,const char *id){
+ char actual[65],stored[65],buf[80];int rc=nf_live_release_status(d,stored);
+ if(!valid_tx_id(id)||nf_live_receipt(d,actual)!=outcome||strcmp(id,actual)||
+    !nf_live_firewall_receipt_matches(d,l,outcome)||rc<0)return 0;
+ if(rc)return rc==outcome&&!strcmp(stored,id);
+ int n=snprintf(buf,sizeof buf,"%d %s\n",outcome,id);
+ return n>0&&(size_t)n<sizeof buf&&put(d,"live.release",buf,(size_t)n);
+}
+int nf_live_release_matches(int d,int l,int outcome,const char *id){
+ char actual[65];unsigned scope,active;
+ return valid_tx_id(id)&&(outcome==1||outcome==2)&&live_distinct(d,l)&&
+    nf_live_release_status(d,actual)==outcome&&!strcmp(id,actual)&&
+    change_scope(d,d,"prior.","next.",&scope)&&!(scope&~(unsigned)NF_CHANGE_FIREWALL)&&
+    change_scope(d,l,outcome==1?"next.":"prior.","",&active)&&active==0;
+}
+int nf_live_release_clear(int d,int l,int outcome,const char *id){
+ char actual[65];
+ return nf_live_receipt(d,actual)==0&&nf_live_release_matches(d,l,outcome,id)&&
+    !unlinkat(d,"live.release",0)&&!fsync(d);
 }
 /* Explicit owned confirmation with independent guarded recovery. Unlike
  * legacy entry points, reject a mismatched owner before invoking recovery.

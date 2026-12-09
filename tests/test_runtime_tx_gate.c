@@ -32,8 +32,8 @@ int main(void){
  assert(!flock(j,LOCK_EX|LOCK_NB));
  assert(nf_runtime_tx_enter(state,&held)==0&&held==-1);
  assert(!flock(j,LOCK_UN));
- const char *const markers[]={"live.pending","live.confirmed","live.rolledback"};
- for(unsigned i=0;i<3;i++){
+ const char *const markers[]={"live.pending","live.confirmed","live.rolledback","live.release"};
+ for(unsigned i=0;i<4;i++){
   file(j,markers[i]);
   assert(nf_runtime_tx_enter(state,&held)==0&&held==-1);
   assert(!unlinkat(j,markers[i],0));

@@ -85,7 +85,7 @@ static int run_fixed_arg(const char *verb,const char *stage){
     "sh",stage,(char*)0);
   }
 #endif
-  else if(!strcmp(verb,"close")||!strcmp(verb,"open")||!strcmp(verb,"closed"))
+  else if(!strcmp(verb,"close")||!strcmp(verb,"open")||!strcmp(verb,"open-release")||!strcmp(verb,"closed"))
    execl("/bin/sh","sh","/usr/share/netflow-candidate/integration/netflow-tx-guard.sh",verb,(char*)0);
   _exit(127);
  }
@@ -143,9 +143,16 @@ static int terminal_audit(void *opaque){
 #endif
 }
 static int terminal_open(void *unused){(void)unused;return run_fixed("open");}
+#ifndef NF_NATIVE_UCI_LAB
+static int terminal_open_release(void *unused){(void)unused;return run_fixed("open-release");}
+#endif
 static int finish_guarded(int state,int j,int l){
  terminal_ctx c={state,j,l};
+#ifdef NF_NATIVE_UCI_LAB
  return nf_tx_firewall_finish(j,l,close_guard,terminal_health,terminal_audit,terminal_open,&c);
+#else
+ return nf_tx_firewall_finish_durable(j,l,close_guard,terminal_health,terminal_audit,terminal_open,terminal_open_release,&c);
+#endif
 }
 static int reload(void *unused){
  (void)unused;
@@ -290,8 +297,12 @@ int main(int argc,char **argv){
     if(rc<0)(void)run_fixed("close");
     else {
      char receipt_id[65];int receipt=nf_live_receipt(j,receipt_id);
-     if(receipt<0){(void)run_fixed("close");ready=0;rc=-1;}
-     else if((rc==1||receipt>0)&&!finish_guarded(state,j,l)){ready=0;rc=-1;}
+     int release=0;
+#ifndef NF_NATIVE_UCI_LAB
+     release=nf_live_release_status(j,receipt_id);
+#endif
+     if(receipt<0||release<0){(void)run_fixed("close");ready=0;rc=-1;}
+     else if((rc==1||receipt>0||release>0)&&!finish_guarded(state,j,l)){ready=0;rc=-1;}
     }
    }
 #ifndef NF_NATIVE_UCI_LAB

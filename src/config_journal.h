@@ -123,4 +123,11 @@ int nf_live_owned_pending_visit_pair(int journal,int active,int next,nf_snapshot
 int nf_live_firewall_recover(int journal,int active,nf_reload_fn reload,void *ctx);
 int nf_live_firewall_poll(int journal,int active,int64_t now,nf_reload_fn reload,void *ctx);
 int nf_live_firewall_receipt_matches(int journal,int active,int outcome);
+/* Installed terminal release obligation, separate from the audit receipt.
+ * 0 absent, 1 confirmed, 2 rolled back, -1 unsafe/conflicting.
+ * Caller holds exclusive journal lock; clear only after verified guard open. */
+int nf_live_release_status(int d,char id[65]);
+int nf_live_release_prepare(int d,int l,int outcome,const char *id);
+int nf_live_release_matches(int d,int l,int outcome,const char *id);
+int nf_live_release_clear(int d,int l,int outcome,const char *id);
 #endif

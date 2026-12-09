@@ -1,0 +1,31 @@
+name: NetFlow durable transaction guard release
+on:
+  push:
+    branches: [setup-durable-guard-release-review]
+permissions:
+  contents: read
+jobs:
+  release-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev
+      - name: Test durable release and affected recovery contracts
+        run: |
+          set -euo pipefail
+          for name in tx_release tx_firewall_poll receipt_audit; do
+            cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc "tests/test_$name.c" src/config_journal.c -lsqlite3 -o "$RUNNER_TEMP/$name"
+            timeout 20s "$RUNNER_TEMP/$name"
+          done
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_runtime_tx_gate.c -o "$RUNNER_TEMP/runtime-gate"
+          timeout 20s "$RUNNER_TEMP/runtime-gate"
+          sh -n integration/openwrt/netflow-tx-guard.sh
+      - name: Compile affected staged runtime and watchdog
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds out/tx-watchdog
