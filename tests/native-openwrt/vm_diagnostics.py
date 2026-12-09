@@ -47,7 +47,7 @@ def instruction_bytes(reply, pc):
     return data.hex()
 
 
-def snapshot(sock, timeout=3):
+def snapshot(sock, timeout=3, include_instruction=True):
     end = time.monotonic() + timeout
     buf = bytearray()
     received = 0
@@ -108,7 +108,7 @@ def snapshot(sock, timeout=3):
     # Diagnostic only after the original console timeout. Two stable samples
     # must agree; the guest keeps running, so bytes are best-effort evidence.
     pc = low_ram_pc(registers)
-    if pc is not None and pc == low_ram_pc(result.get('registers_later')):
+    if include_instruction and pc is not None and pc == low_ram_pc(result.get('registers_later')):
         try:
             raw = query('instruction_bytes', 'human-monitor-command',
                         {'command-line': f'xp /16bx 0x{pc:08x}'})
@@ -118,22 +118,92 @@ def snapshot(sock, timeout=3):
             result['instruction_sample_error'] = type(exc).__name__
     return result
 
+def serial_classification(buffer):
+    """Classify the most recent recognized marker, never return guest text."""
+    if not isinstance(buffer, str):
+        return 'unavailable'
+    # Only the tail is inspected; no guest text is ever returned or exported.
+    # Strip terminal CSI/OSC sequences before matching fixed boot markers.
+    # A consumed or truncated pexpect buffer is not proof of absence.
+    buffer = buffer[-65536:]
+    buffer = re.sub(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)', '', buffer)
+    buffer = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', buffer)
+    markers = (
+        (r'GNU GRUB|GRUB version', 'bootloader menu'),
+        (r"Booting\s+[\x27\x22]?\s*OpenWrt", 'bootloader handoff'),
+        (r'Linux version [0-9]', 'kernel output'),
+        (r'Please press Enter to activate this console', 'console activation'),
+    )
+    latest = (-1, 'no recognized marker')
+    for pattern, label in markers:
+        for match in re.finditer(pattern, buffer):
+            if match.start() > latest[0]:
+                latest = (match.start(), label)
+    return latest[1]
+
+
+def cpu_mode_classification(registers):
+    """Classify control-register state only; never emit register values."""
+    if not isinstance(registers, str):
+        return 'unavailable'
+    def field(name, width):
+        values = re.findall(r'\b'+name+r'=([0-9a-fA-F]{'+str(width)+r'})(?=\s|$)', registers)
+        return int(values[0], 16) if len(values) == 1 else None
+    cr0, efer = field('CR0', 8), field('EFER', 16)
+    if cr0 is None or efer is None:
+        return 'unavailable'
+    if not cr0 & 1:
+        return 'real mode'
+    if not cr0 & 0x80000000:
+        return 'protected paging off'
+    if efer & 0x400:
+        return 'long mode active'
+    return 'protected paging on'
+
+
+def progress_classification(first, later):
+    """Fixed categories only; no register value, memory or address export."""
+    a, b = low_ram_pc(first), low_ram_pc(later)
+    if a is None or b is None:
+        return 'outside guard or unavailable'
+    if a != b:
+        return 'early PC changed'
+    if a != 0x0293d01e:
+        return 'other repeated early PC'
+    def triple(registers):
+        out = []
+        for key in ('ECX', 'ESI', 'EDI'):
+            found = re.findall(r'\b'+key+r'=([0-9a-fA-F]{8})(?=\s|$)', registers)
+            if len(found) != 1:
+                return None
+            out.append(int(found[0], 16))
+        return out
+    x, y = triple(first), triple(later)
+    if x is None or y is None:
+        return 'known PC progress unavailable'
+    delta = [i-j for i,j in zip(x,y)]
+    if delta[0] > 0 and delta[0] == delta[1] == delta[2]:
+        return 'known PC equal backward progress'
+    if delta == [0,0,0]:
+        return 'known PC unchanged counters'
+    return 'known PC other counter change'
+
+
 def report(path):
+    """Public CI: fixed classifications only, no candidate memory reads."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(1)
             sock.connect(str(path))
-            result = snapshot(sock)
-            print('QEMU read-only status:', result['status'], flush=True)
-            print('QEMU CPU registers:', str(result['registers'])[:6000], flush=True)
-            if 'registers_later' in result:
-                print('QEMU CPU registers later (elapsed ms):', result['sample_elapsed_ms'],
-                      str(result['registers_later'])[:6000], flush=True)
-            else:
-                print('QMP second sample unavailable:', result['second_sample_error'], flush=True)
-            if 'instruction_sample' in result:
-                print('QEMU candidate instruction bytes (running guest):', result['instruction_sample'], flush=True)
-            elif 'instruction_sample_error' in result:
-                print('QMP instruction sample unavailable:', result['instruction_sample_error'], flush=True)
-    except (OSError, ValueError, EOFError, TypeError, AttributeError) as exc:
-        print('QMP diagnostic unavailable:', type(exc).__name__, flush=True)
+            result = snapshot(sock, include_instruction=False)
+            status = result.get('status')
+            state = status.get('status') if isinstance(status, dict) else None
+            if state not in ('running', 'paused', 'shutdown', 'prelaunch'):
+                state = 'other'
+            print('QMP state: ' + state, flush=True)
+            print('QMP mode first: '+cpu_mode_classification(result.get('registers')), flush=True)
+            print('QMP mode later: '+cpu_mode_classification(result.get('registers_later')), flush=True)
+            print('QMP progress: '+progress_classification(result.get('registers'),
+                  result.get('registers_later')), flush=True)
+    except (OSError, ValueError, EOFError, TypeError, AttributeError):
+        print('QMP diagnostic unavailable', flush=True)
