@@ -15,7 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define NF_LINK_EXPECTED_MAX 14
+#define NF_LINK_EXPECTED_MAX 15
 struct expected_link {
  const char *name;
  unsigned index,master,bridge,seen;
@@ -298,12 +298,13 @@ static int add_expected(struct bridge_layout *l,const char *name,unsigned master
  l->links[l->count++]=(struct expected_link){name,index,master,bridge,0};
  return 1;
 }
-static int collect_layout(struct bridge_layout *l,int guest,const nf_bridge_member *extra,unsigned count,int64_t end){
+static int collect_layout(struct bridge_layout *l,const char *uplink,int guest,const nf_bridge_member *extra,unsigned count,int64_t end){
  l->guest=(unsigned)guest;
  if(!add_expected(l,"br-lan",0,1)||!add_expected(l,"br-subscriber",0,1)||
     (guest&&!add_expected(l,"br-guest",0,1))||!add_expected(l,"wan",0,0)||
     !add_expected(l,"lan1",l->links[1].index,0)||!add_expected(l,"lan2",l->links[1].index,0)||
     !add_expected(l,"lan3",l->links[0].index,0)||!add_expected(l,"lan4",l->links[0].index,0))return 0;
+ if(strcmp(uplink,"wan")&&!add_expected(l,uplink,0,0))return 0;
  for(unsigned i=0;i<count;i++){
   unsigned zone=(unsigned)extra[i].zone;
   if(zone<1||zone>2u+(unsigned)guest||
@@ -315,18 +316,27 @@ static int collect_layout(struct bridge_layout *l,int guest,const nf_bridge_memb
   if(l->links[i].seen!=1||if_nametoindex(l->links[i].name)!=l->links[i].index)return 0;
  return 1;
 }
-int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigned count,int64_t end_ms){
+int nf_observe_mode_bridge_membership(nf_uplink mode,const char *device,int guest,const nf_bridge_member *extra,unsigned count,int64_t end_ms){
+ if(!device||!device[0]||strnlen(device,IFNAMSIZ)>=IFNAMSIZ)return 0;
+ if(mode==NF_WIRED_DHCP){if(strcmp(device,"wan"))return 0;}
+ else if(mode==NF_WIRED_PPPOE){if(strcmp(device,"pppoe-wan"))return 0;}
+ else if(mode!=NF_WISP_DHCP||!strcmp(device,"wan")||!strcmp(device,"lo")||
+         !strcmp(device,"pppoe-wan")||!strncmp(device,"br-",3)||
+         !strcmp(device,"lan1")||!strcmp(device,"lan2")||!strcmp(device,"lan3")||!strcmp(device,"lan4"))return 0;
  if((guest!=0&&guest!=1)||count>6||(count&&!extra))return 0;
  int64_t start=millis();if(start<0||end_ms<=start)return 0;
  if(end_ms-start>1500)end_ms=start+1500;
  struct bridge_layout a={0},b={0};
- if(!collect_layout(&a,guest,extra,count,end_ms)||!collect_layout(&b,guest,extra,count,end_ms)||a.count!=b.count)return 0;
+ if(!collect_layout(&a,device,guest,extra,count,end_ms)||!collect_layout(&b,device,guest,extra,count,end_ms)||a.count!=b.count)return 0;
  for(unsigned i=0;i<a.count;i++)
   if(a.links[i].index!=b.links[i].index||a.links[i].master!=b.links[i].master)return 0;
  int64_t finish=millis();
  return finish>=start&&finish<end_ms;
 }
 
+int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigned count,int64_t end_ms){
+ return nf_observe_mode_bridge_membership(NF_WIRED_DHCP,"wan",guest,extra,count,end_ms);
+}
 /* Trusted station name only; not a request value or wireless provenance. */
 int nf_observe_mode_uplink_match(nf_uplink mode,const char *device,int guest,const char *local,unsigned prefix,const char *gateway,int64_t end){
  if(!device||!device[0]||strnlen(device,IFNAMSIZ)>=IFNAMSIZ||!local||!gateway||prefix<1||prefix>32)return 0;

@@ -110,9 +110,10 @@ int nf_offload_config_parse(const char *data,size_t len){
  * configuration, NOT loaded daemon state or actual protocol behavior.
  * No guessed default values. Global options outside checked flags need
  * independent proof. Reject every extra DHCP pool/host/relay section. */
-int nf_dhcp_policy_parse(const char *data,size_t len,int guest){
+int nf_dhcp_mode_policy_parse(const char *data,size_t len,nf_uplink mode,int guest){
  if(!data||!len||len>65536||memchr(data,0,len)||(guest!=0&&guest!=1))return 0;
- const char *const sections[]={"@dnsmasq[0]","odhcpd","lan","subscriber","guest","wan"};
+ if(mode!=NF_WIRED_DHCP&&mode!=NF_WIRED_PPPOE&&mode!=NF_WISP_DHCP)return 0;
+ const char *const sections[]={"@dnsmasq[0]","odhcpd","lan","subscriber","guest",mode==NF_WISP_DHCP?"wwan":"wan"};
  const char *const types[]={"dnsmasq","odhcpd","dhcp","dhcp","dhcp","dhcp"};
  const char *const opts[]={"interface","start","limit","leasetime","ignore","dhcpv4","ra","dhcpv6","ndp"};
  const char *const flags[]={"nonwildcard","localservice","authoritative"};
@@ -165,6 +166,9 @@ int nf_dhcp_policy_parse(const char *data,size_t len,int guest){
         masks[2]==511&&masks[3]==511&&masks[4]==(guest?511u:0u)&&masks[5]==497;
 }
 
+int nf_dhcp_policy_parse(const char *data,size_t len,int guest){
+ return nf_dhcp_mode_policy_parse(data,len,NF_WIRED_DHCP,guest);
+}
 static int before(int64_t end){
  struct timespec t;
  return !clock_gettime(CLOCK_MONOTONIC,&t)&&(int64_t)t.tv_sec*1000+t.tv_nsec/1000000<end;

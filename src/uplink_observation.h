@@ -29,4 +29,8 @@ int nf_observe_bridge_membership(int guest,const nf_bridge_member *extra,unsigne
  * must be independently authenticated as station; PPPoE link must be
  * independently authenticated as actual PPP session. No activation proof. */
 int nf_observe_mode_uplink_match(nf_uplink mode,const char *device,int guest,const char *local,unsigned prefix,const char *gateway,int64_t end_ms);
+/* Includes physical WAN and expected L3 uplink, both unenslaved.
+ * Trusted station/PPP provenance and hardware isolation are separate. */
+int nf_observe_mode_bridge_membership(nf_uplink mode,const char *device,int guest,
+ const nf_bridge_member *extra,unsigned count,int64_t end_ms);
 #endif

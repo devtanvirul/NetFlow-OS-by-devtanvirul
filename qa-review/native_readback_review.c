@@ -189,16 +189,19 @@ int nf_native_network_profile(int guest,int64_t end){
     capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_inventory_parse(buf,len,guest)&&before(end);
  free(buf);return ok;
 }
-int nf_native_dhcp_policy(int guest,int64_t end){
+int nf_native_mode_dhcp_policy(nf_uplink mode,int guest,int64_t end){
  if(guest!=0&&guest!=1)return 0;
  char *buf=malloc(65537);if(!buf)return 0;
  size_t len;int ok=capture(READ_DHCP_CONFIG,buf,65537,&len,end)&&
-    nf_dhcp_policy_parse(buf,len,guest)&&before(end);
+    nf_dhcp_mode_policy_parse(buf,len,mode,guest)&&before(end);
  /* UCI output is private, never log even rejected input. */
  volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
  free(buf);return ok;
 }
 
+int nf_native_dhcp_policy(int guest,int64_t end){
+ return nf_native_mode_dhcp_policy(NF_WIRED_DHCP,guest,end);
+}
 /* Review-only additional modes, deliberately NOT a readiness or activation
  * provider. Fixed logical status command; trusted expected device is never
  * passed to command argv. No radio/PPP session proof from this observation. */
@@ -223,4 +226,13 @@ int nf_native_mode_network_observe(nf_uplink mode,const char *device,int guest,i
     capture(READ_NETWORK,buf,65537,&len,end)&&nf_network_mode_inventory_parse(buf,len,mode,device,guest)&&before(end);
  volatile char *wipe=buf;for(size_t i=0;i<65537;i++)wipe[i]=0;
  free(buf);return ok;
+}
+int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
+ const nf_bridge_member *members,unsigned count,int64_t end){
+ if(!before(end))return 0;
+ return nf_native_mode_dhcp_policy(mode,guest,end)&&
+    nf_observe_mode_bridge_membership(mode,device,guest,members,count,end)&&
+    nf_native_mode_network_observe(mode,device,guest,end)&&
+    nf_observe_mode_bridge_membership(mode,device,guest,members,count,end)&&
+    nf_native_mode_dhcp_policy(mode,guest,end)&&before(end);
 }

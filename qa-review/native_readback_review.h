@@ -5,6 +5,7 @@
 #include "nft_guard_review.h"
 #include "service_inventory_review.h"
 #include "web_service_review.h"
+#include "uplink_observation.h"
 /* Review-only fixed readback adapters. Successful command capture is
  * necessary but not sufficient. Caller supplies trusted namespace and
  * absolute monotonic deadline. No mutation, guard-open, or raw output API.
@@ -30,4 +31,8 @@ int nf_native_dhcp_policy(int guest,int64_t end_ms);
  * actual PPP/radio, DHCP/odhcpd and full policy gates are qualified. */
 int nf_native_mode_uplink_observe(nf_uplink mode,const char *device,int guest,int64_t end_ms);
 int nf_native_mode_network_observe(nf_uplink mode,const char *device,int guest,int64_t end_ms);
+int nf_native_mode_dhcp_policy(nf_uplink mode,int guest,int64_t end_ms);
+/* Sampled network/pool/bridge evidence only. Not activation permission. */
+int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
+ const nf_bridge_member *members,unsigned count,int64_t end_ms);
 #endif

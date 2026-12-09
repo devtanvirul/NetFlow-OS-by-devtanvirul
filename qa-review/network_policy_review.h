@@ -14,4 +14,5 @@ int nf_ipv6_kernel_observe(int64_t end_ms);
 /* Exact DHCP pool and explicit narrow IPv4 review mode, not active daemon proof. */
 int nf_dhcp_policy_parse(const char *,size_t,int guest);
 int nf_network_mode_inventory_parse(const char *,size_t,nf_uplink,const char *device,int guest);
+int nf_dhcp_mode_policy_parse(const char *,size_t,nf_uplink mode,int guest);
 #endif
