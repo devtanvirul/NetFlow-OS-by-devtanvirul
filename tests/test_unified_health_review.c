@@ -20,6 +20,7 @@ nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *
  *p=service==NF_SERVICE_DNSMASQ?42:(change_pid&&++nds_calls%2==0?44:43);return NF_SERVICE_RUNNING;
 }
 int nf_native_fw4_postreload_observe(int64_t end){return ++fw_reads!=fw_fail_at&&allow(9,end);}
+int nf_opennds_absence_observe(int64_t end){return !started&&allow(12,end);}
 int nf_nds_config_observe(int64_t end){return allow(11,end);}
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
 int nf_dnsmasq_generation(pid_t p,int64_t end,uint64_t *g){*g=42;return p==42&&allow(4,end);}
@@ -54,6 +55,7 @@ int main(void){
  fw_fail_at=0;
  change_pid=1;assert(!nf_unified_health_verify(&c,NF_RELOAD_START_OPENNDS,ms()+1000));change_pid=0;
  started=0;assert(nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));
+ failed_native=12;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));failed_native=0;
  denied=NF_PROOF_NDS_ABSENT;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+1000));
  denied=NF_PROOF_WEB_STOP;assert(!nf_unified_health_verify(&c,NF_RELOAD_STOP_WEB,ms()+1000));
  denied=0;c.uplink=NF_WIRED_PPPOE;assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_GUARD,ms()+1000));

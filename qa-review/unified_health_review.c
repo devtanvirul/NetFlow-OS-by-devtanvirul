@@ -7,6 +7,7 @@
 #include "web_listener_observe.h"
 #include "nds_lifecycle_review.h"
 #include "nds_config_review.h"
+#include "nds_absence_review.h"
 #include <time.h>
 static int before(int64_t end){
  struct timespec t;
@@ -48,7 +49,10 @@ static int nds_sample(void *opaque,int64_t end,nf_nds_lifecycle_sample *sample){
  sample->table=inv.nds_present?NF_NDS_PRESENT:NF_NDS_ABSENT;
  nf_service_inventory_state state=nf_native_service_pid(NF_SERVICE_OPENNDS,&p,end);
  if(state==NF_SERVICE_UNREGISTERED){
-  if(!proof(c,NF_PROOF_NDS_ABSENT,0,end,NULL))return 0;
+  if(nf_opennds_absence_observe(end)!=1||
+     !proof(c,NF_PROOF_NDS_ABSENT,0,end,NULL)||
+     nf_native_service_pid(NF_SERVICE_OPENNDS,&q,end)!=NF_SERVICE_UNREGISTERED||
+     nf_opennds_absence_observe(end)!=1)return 0;
   sample->daemon=NF_NDS_ABSENT;
  }else if(state==NF_SERVICE_RUNNING){
   if(nf_opennds_generation(p,end,&native_first)!=1||!native_first||
