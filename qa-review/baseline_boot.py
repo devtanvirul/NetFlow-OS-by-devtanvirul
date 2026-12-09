@@ -21,8 +21,8 @@ def digest(path):
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 def root_ids(config, signature):
-    values = re.findall(rb'\broot=PARTUUID=([0-9a-fA-F]{8}-02)(?=\s|$)', config)
-    if not values or any(v.lower() != signature for v in values):
+    values = re.findall(rb'\broot=([^\s]+)', config)
+    if not values or any(v.lower() != b'partuuid='+signature for v in values):
         raise ValueError('root PARTUUID')
     return re.sub(rb'(?<=root=PARTUUID=)[0-9a-fA-F]{8}-02(?=\s|$)', b'<root-partuuid>', config)
 
@@ -82,7 +82,7 @@ def boot_id(q, start):
 def self_test():
     if root_ids(b'linux /boot/vmlinuz root=PARTUUID=12345678-02 rootwait',b'12345678-02')!=b'linux /boot/vmlinuz root=PARTUUID=<root-partuuid> rootwait':
         raise ValueError('normalization fixture')
-    for bad in (b'root=PARTUUID=12345678-01',b'root=PARTUUID=87654321-02',b'root=/dev/sda2'):
+    for bad in (b'root=PARTUUID=12345678-01',b'root=PARTUUID=87654321-02',b'root=/dev/sda2',b'root=PARTUUID=12345678-02 root=/dev/sda2'):
         try: root_ids(bad,b'12345678-02')
         except ValueError: pass
         else: raise ValueError('negative root fixture')

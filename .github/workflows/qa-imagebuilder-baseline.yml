@@ -20,9 +20,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential file gawk gettext libncurses-dev libssl-dev python3 python3-pexpect rsync unzip zlib1g-dev wget curl zstd patch xz-utils qemu-system-x86 seabios fdisk e2fsprogs gnupg
       - name: Static checks and negative fixtures
         run: |
-          python3 qa-review/check_workflows.py
+          python3 - <<'PY'
+          import pathlib, re, runpy
+          check = runpy.run_path('qa-review/check_workflows.py')
+          workflow = pathlib.Path('.github/workflows/qa-imagebuilder-baseline.yml').read_text()
+          if check['forbidden'](workflow):
+              raise SystemExit('FAIL baseline workflow bypass')
+          for line in workflow.splitlines():
+              if re.match(r'\s*(?:-\s*)?uses:',line) and not re.fullmatch(r'\s*(?:-\s*)?uses:\s+\S+@[0-9a-f]{40}\s*',line):
+                  raise SystemExit('FAIL baseline action pin')
+          print('PASS baseline workflow safety')
+          PY
           python3 -m py_compile qa-review/baseline_boot.py
-          bash -n qa-review/verify_baseline.sh qa-review/build_baseline.sh
+          bash -n qa-review/verify_baseline.sh
+          bash -n qa-review/build_baseline.sh
           /usr/bin/python3 qa-review/baseline_boot.py --self-test
       - name: Verify signed stock and ImageBuilder archive
         run: bash qa-review/verify_baseline.sh "$RUNNER_TEMP/baseline"
