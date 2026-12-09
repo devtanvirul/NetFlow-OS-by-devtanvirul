@@ -1,3 +1,12 @@
+## Runtime L2/L3 guard readback integration batch — 2026-12-09
+
+- Previous exact b51858319f24151b9ca3714d5cc84e3d993659ad run 48290740990/job 148257242682 terminal SUCCESS: real runtime sink accepts exact fw4 prefix with bounded heartbeat and rejects excessive timeout, wrong interface and preceding accept; staged runtime/diagnostic host compile.
+- New batch: (1) exact fixed bridge nf_l2 table and inet nf_guard forward chain parser with strict metadata, rule order, drops, fixed WAN jumps and bounded output; (2) staged runtime checks both guard samples after layout and before grant/heartbeat publication; (3) repeat checks before removing boot guard, retaining existing grant timing budget; (4) affected real isolated nft renderer and runtime sink test with missing L2, inserted accept and flushed L3 negative controls. No new target package dependency, schema or activation changes.
+- Single targeted combined CI pending. Existing sink test is affected and extended. These bounded samples do not prove dynamic customer chain/set integrity, input guard integrity, global flowtable absence, actual offload, continuous containment, or atomicity against noncooperating writers. Conntrack JSON encoding and additional command latency on pinned stock target remain unqualified. Actual PPP/WISP runtime support not added (current fixed WAN selection remains). No new PASS until exact CI terminal result verified.
+- Next verify exact CI. Do not create equivalent host-only review batches; prioritize remaining actual native setup/service/IPv6 and uplink integration where prerequisites permit. Private QA retention, exact isolated build authorization, integrated warm reboot failure and spare Cudy remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime fw4 readback integration batch — 2026-12-09
 
 - Previous exact 89edfae0a104661ece1f392943179006aac4a378 run 48290062093/job 148254868606 terminal SUCCESS: actual executor fixed argv/environment/cwd, high descriptor closure, saturated/NUL output rejection and deadline cleanup; staged runtime compilation.

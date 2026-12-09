@@ -23,6 +23,7 @@ batch='table inet fw4 {\n'+(root/'table-pre/90-netflow.nft').read_text()
 for chain in ('input','forward'):
     batch+='\nchain '+chain+' { type filter hook '+chain+' priority 0; policy drop;\n'+(root/('chain-pre/'+chain+'/90-netflow.nft')).read_text()+'\n}\n'
 run('nft','-f','-',input=(batch+'}\n').encode())
+run(sys.argv[2],'layout')
 run(sys.argv[2],'allow')
 obj=read()
 assert check(lib.nf_fw4_runtime_policy_parse,obj) and not check(lib.nf_fw4_policy_parse,obj)
@@ -40,3 +41,30 @@ run('nft','insert','rule','inet','fw4','forward','accept')
 run(sys.argv[2],'deny')
 assert not any(x.get('set',{}).get('elem') for x in read()['nftables'])
 print('PASS: real runtime sink accepts exact fw4 prefix with bounded heartbeat, rejects excessive timeout/wrong interface/preceding accept without publishing heartbeat')
+
+# Restore exact fw4 after preceding-accept test. Exercise new affected
+# runtime guard checks using the actual renderer and sink.
+run('nft','delete','table','inet','fw4')
+run('nft','-f','-',input=(batch+'}\n').encode())
+run(sys.argv[2],'layout')
+run(sys.argv[2],'allow')
+def heartbeat_empty():
+    return not any(x.get('set',{}).get('elem') for x in read()['nftables'])
+def deny_after_clear():
+    run('nft','flush','set','inet','fw4','nf_alive')
+    run(sys.argv[2],'deny')
+    assert heartbeat_empty()
+run('nft','delete','table','bridge','nf_l2')
+deny_after_clear()
+run(sys.argv[2],'layout')
+run('nft','insert','rule','bridge','nf_l2','forward','accept')
+deny_after_clear()
+run(sys.argv[2],'layout')
+run('nft','insert','rule','inet','nf_guard','forward','accept')
+deny_after_clear()
+run(sys.argv[2],'layout')
+run('nft','flush','chain','inet','nf_guard','forward')
+deny_after_clear()
+run(sys.argv[2],'layout')
+run(sys.argv[2],'allow')
+print('PASS: exact runtime L2 and L3 forward samples; missing/modified guards block actual heartbeat publication')

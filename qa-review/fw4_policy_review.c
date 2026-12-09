@@ -199,3 +199,83 @@ int nf_tx_guard_policy_parse(const char *text,size_t len){
  ok=meta==1&&tables==3&&chains==3&&rules[0]==2&&rules[1]==2;
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }
+
+/* Exact narrow runtime guard samples; no per-customer set/counter dump.
+ * The fixed L2 table is fully enumerated. The L3 forward chain is sampled
+ * independently of its dynamic upload/download chains. */
+#define CT(OP,VALUE) "{\"match\":{\"op\":\"" OP "\",\"left\":{\"ct\":{\"key\":\"state\"}},\"right\":" VALUE "}}"
+#define JUMP(TARGET) "{\"jump\":{\"target\":\"" TARGET "\"}}"
+static int runtime_forward_rule(json_object *o,unsigned i,const char *wan){
+ const char *const w[]={
+  "[" M("iifname","==","br-subscriber") "," CT("==","\"invalid\"") "," DROP "]",
+  "[" M("oifname","==","br-subscriber") "," CT("==","\"invalid\"") "," DROP "]",
+  "[" M("iifname","==","br-subscriber") "," M("oifname","==","wan") "," JUMP("upload") "]",
+  "[" M("iifname","==","wan") "," M("oifname","==","br-subscriber") "," CT("in","{\"set\":[\"established\",\"related\"]}") "," JUMP("download") "]",
+  "[" M("iifname","==","br-subscriber") "," DROP "]",
+  "[" M("oifname","==","br-subscriber") "," DROP "]"};
+ const char *const ppp[]={
+  "[" M("iifname","==","br-subscriber") "," M("oifname","==","pppoe-wan") "," JUMP("upload") "]",
+  "[" M("iifname","==","pppoe-wan") "," M("oifname","==","br-subscriber") "," CT("in","{\"set\":[\"established\",\"related\"]}") "," JUMP("download") "]"};
+ if(i>=6)return 0;
+ if(i==3){
+  /* nft versions may print a bitmask state match as == or in, and
+   * an anonymous set as a set object or array. Require the exact
+   * two state names and the rest of the rule without normalization. */
+  const char *const alt_w[]={
+   "[" M("iifname","==","wan") "," M("oifname","==","br-subscriber") "," CT("==","{\"set\":[\"established\",\"related\"]}") "," JUMP("download") "]",
+   "[" M("iifname","==","wan") "," M("oifname","==","br-subscriber") "," CT("in","[\"established\",\"related\"]") "," JUMP("download") "]",
+   "[" M("iifname","==","wan") "," M("oifname","==","br-subscriber") "," CT("==","[\"established\",\"related\"]") "," JUMP("download") "]"};
+  const char *const alt_p[]={
+   "[" M("iifname","==","pppoe-wan") "," M("oifname","==","br-subscriber") "," CT("==","{\"set\":[\"established\",\"related\"]}") "," JUMP("download") "]",
+   "[" M("iifname","==","pppoe-wan") "," M("oifname","==","br-subscriber") "," CT("in","[\"established\",\"related\"]") "," JUMP("download") "]",
+   "[" M("iifname","==","pppoe-wan") "," M("oifname","==","br-subscriber") "," CT("==","[\"established\",\"related\"]") "," JUMP("download") "]"};
+  const char *const *alt=!strcmp(wan,"wan")?alt_w:alt_p;
+  for(unsigned k=0;k<3;k++)if(same_expr(o,alt[k]))return 1;
+ }
+ return same_expr(o,(!strcmp(wan,"pppoe-wan")&&(i==2||i==3))?ppp[i-2]:w[i]);
+}
+int nf_runtime_guard_policy_parse(const char *text,size_t len,int l2,const char *wan){
+ if(!text||!len||len>16384||memchr(text,0,len)||(l2!=0&&l2!=1)||
+    !wan||(strcmp(wan,"wan")&&strcmp(wan,"pppoe-wan")))return 0;
+ const char *family=l2?"bridge":"inet",*table_name=l2?"nf_l2":"nf_guard";
+ size_t lex=0,parsed=0;if(!lexical_keys(text,len,&lex))return 0;
+ struct json_tokener *tok=json_tokener_new_ex(16);if(!tok)return 0;
+ json_tokener_set_flags(tok,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
+ json_object *root=json_tokener_parse_ex(tok,text,(int)len),*rows=NULL;
+ unsigned meta=0,table=0,chain=0,rules=0;int ok=0;
+ if(!root||json_tokener_get_error(tok)!=json_tokener_success||json_tokener_get_parse_end(tok)!=len||
+    !json_object_is_type(root,json_type_object)||json_object_object_length(root)!=1||
+    !tree_keys(root,0,&parsed)||parsed!=lex||!json_object_object_get_ex(root,"nftables",&rows)||
+    !json_object_is_type(rows,json_type_array))goto done;
+ for(size_t i=0;i<json_object_array_length(rows);i++){
+  json_object *row=json_object_array_get_idx(rows,i);
+  if(!json_object_is_type(row,json_type_object)||json_object_object_length(row)!=1)goto done;
+  json_object_object_foreach(row,kind,o){
+   if(!json_object_is_type(o,json_type_object))goto done;
+   if(!strcmp(kind,"metainfo")){if(i||meta++||!num(o,"json_schema_version",1))goto done;continue;}
+   if(!eq(o,"family",family))goto done;
+   if(!strcmp(kind,"table")){
+    const char *const keys[]={"family","name","handle"};
+    if(table++||chain||!eq(o,"name",table_name)||!allowed(o,keys,3))goto done;
+    continue;
+   }
+   if(!eq(o,"table",table_name))goto done;
+   if(!strcmp(kind,"chain")){
+    const char *const keys[]={"family","table","name","handle","type","hook","prio","policy"};
+    if(chain++||!allowed(o,keys,8)||!eq(o,"name","forward")||!eq(o,"type","filter")||
+       !eq(o,"hook","forward")||!num(o,"prio",-5)||!eq(o,"policy","accept"))goto done;
+   }else if(!strcmp(kind,"rule")){
+    const char *const keys[]={"family","table","chain","handle","expr"};
+    if(!chain||!eq(o,"chain","forward")||!allowed(o,keys,5))goto done;
+    if(l2){
+     const char *const expected[]={"[" M("ibrname","==","br-subscriber") "," DROP "]",
+                                  "[" M("obrname","==","br-subscriber") "," DROP "]"};
+     if(rules>=2||!same_expr(o,expected[rules]))goto done;
+    }else if(!runtime_forward_rule(o,rules,wan))goto done;
+    rules++;
+   }else goto done;
+  }
+ }
+ ok=meta==1&&(!l2||table==1)&&chain==1&&rules==(l2?2u:6u);
+ done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}

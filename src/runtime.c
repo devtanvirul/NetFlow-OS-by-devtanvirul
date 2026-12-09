@@ -60,7 +60,7 @@ static void stop(int sig){(void)sig;stopping=1;}
 static int64_t mono(void *p){(void)p;struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
 static int waitms(unsigned n,void *p){(void)p;struct timespec t={n/1000,(long)(n%1000)*1000000};return !nanosleep(&t,NULL)||stopping;}
 static int stopped(void *p){(void)p;return stopping;}
-typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
+typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
 /* Fixed argv, bounded input/output, no shell. Private caller only. */
 static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac){
  if(!out||cap<2||cap>CAP+1||which<APPLY||which>NDS_DEAUTH)return 0;
@@ -80,6 +80,8 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
 #else
  char *const gate[]={NF_NFT_PATH,"-j","list","set","inet","fw4","nf_alive",NULL};
 #endif
+ char *const l2[]={NF_NFT_PATH,"-j","list","table","bridge","nf_l2",NULL};
+ char *const forward[]={NF_NFT_PATH,"-j","list","chain","inet","nf_guard","forward",NULL};
  char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
  if(start<0||start>INT64_MAX-budget){close(null);close(capture);return 0;}
@@ -89,7 +91,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
   if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||
      chdir("/")||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||
      dup2(capture,1)<0||dup2(null,2)<0||syscall(SYS_close_range,3u,UINT_MAX,0u))_exit(126);
-  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
+  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
 #ifdef NF_RUNTIME_EXEC_FIXTURE
   execve("/proc/self/exe",argv,env);
 #else
@@ -143,6 +145,10 @@ static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg
 static int runtime_fw4_ok(char *buf){
  return execute(GATE,NULL,buf,262145)&&nf_fw4_runtime_policy_parse(buf,strlen(buf));
 }
+static int runtime_guards_ok(char *buf){
+ return execute(RUNTIME_L2,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),1,NF_WAN)&&
+        execute(RUNTIME_FORWARD,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),0,NF_WAN);
+}
 #endif
 static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}
 static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\nadd table inet nf_boot\nadd chain inet nf_boot input { type filter hook input priority -10; policy accept; }\nadd chain inet nf_boot forward { type filter hook forward priority -10; policy accept; }\nadd rule inet nf_boot input iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward oifname \"br-subscriber\" drop\ndestroy table bridge nf_boot_l2\nadd table bridge nf_boot_l2\nadd chain bridge nf_boot_l2 forward { type filter hook forward priority -10; policy accept; }\nadd rule bridge nf_boot_l2 forward meta ibrname \"br-subscriber\" drop\nadd rule bridge nf_boot_l2 forward meta obrname \"br-subscriber\" drop\n");}
@@ -174,7 +180,7 @@ static int resolve(const char *ip,char mac[18],void *ctx){service *c=ctx;for(siz
 static int sink(FILE *f,void *ctx){service *c=ctx;int64_t now=mono(NULL);char out[128];/* Conservative lease budget: render deducts 10 seconds; apply <=2s. */if(now<c->tick_start||now-c->tick_start>7000)return 0;
  if(NF_FW4_GATE){
 #ifdef NF_RUNTIME_FW4_READBACK
-  if(!runtime_fw4_ok(c->json))return 0;
+  if(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json))return 0;
   now=mono(NULL);if(now<c->tick_start||now-c->tick_start>7000)return 0;
 #endif
   if(fseek(f,0,SEEK_END)||fputs("flush set inet fw4 nf_alive\nadd element inet fw4 nf_alive { \"br-subscriber\" timeout 12s }\n",f)<0)return 0;}
@@ -205,7 +211,7 @@ static int tick_policy(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_
  if(!nf_policy_tick_bound(c->db,c->inv,c->n,c->obs,c->no,NF_GATEWAY,24,now,10,resolve,c,sink,c,nds_bound))return failure("policy reconciliation");
  if(c->guarded){
 #ifdef NF_RUNTIME_FW4_READBACK
-  if(NF_FW4_GATE&&!runtime_fw4_ok(c->json))return 0;
+  if(NF_FW4_GATE&&(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json)))return 0;
 #endif
   if(!unguard())return 0;
   c->guarded=0;
@@ -268,6 +274,9 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
  sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;
  sqlite3_finalize(s);s=NULL;if(!read_inventory(c->db,c->inv,&c->n)||!generation(c)||!layout(c))goto done;
+#ifdef NF_RUNTIME_FW4_READBACK
+ if(NF_FW4_GATE&&!runtime_guards_ok(c->json))goto done;
+#endif
  c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;nf_runtime_tx_leave(&tx_lease);
  if(!waitms(1100,NULL))goto done;
  nf_service_ops ops={tick,clear,mono,waitms,stopped,c};ok=nf_service_run(&ops);

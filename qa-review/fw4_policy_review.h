@@ -16,4 +16,7 @@ int nf_fw4_policy_parse(const char *text,size_t len);
 int nf_fw4_runtime_policy_parse(const char *text,size_t len);
 /* Exact installed fixed L3/L2 transaction guard; sampled only. */
 int nf_tx_guard_policy_parse(const char *text,size_t len);
+/* Complete fixed bridge nf_l2 table or exact inet nf_guard forward chain.
+ * No proof of per-customer chains, global offload or continuous integrity. */
+int nf_runtime_guard_policy_parse(const char *,size_t,int l2,const char *wan);
 #endif
