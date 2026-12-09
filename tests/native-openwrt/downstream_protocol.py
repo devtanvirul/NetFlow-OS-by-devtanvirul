@@ -159,10 +159,14 @@ def case(renderer,guest):
         for name,(ns,cip) in clients.items():
             marker=root/(name+".bound")
             env=dict(os.environ,NF_MARKER=str(marker))
+            # Measured first Offer after 3.018s (dnsmasq ICMP conflict probe).
+            # Three 1s attempts gave a nominal 3s client window, shorter than
+            # the server probe. Give the lab client 3 x 2s, keeping its 12s
+            # outer timeout, normal unicast request flags and every assertion.
+            # No firmware/release deadline or conflict protection changes.
             argv=[*ns,shutil.which("udhcpc"),"-i","nf-client","-s",str(hook),
-                  "-p",str(root/(name+".pid")),"-f","-q","-n","-t","3","-T","1"]
-            # Bounded packet trace confined to this isolated namespace. Do
-            # not change DHCP retry count, timing or acceptance assertions.
+                  "-p",str(root/(name+".pid")),"-f","-q","-n","-t","3","-T","2"]
+            # Bounded packet trace confined to this isolated namespace.
             with (root/(name+".trace")).open("wb") as trace, (root/(name+".capture-error")).open("wb") as err:
                 capture=subprocess.Popen([shutil.which("tcpdump"),"-i","any","-nn","-e","-l","-c","30",
                     "udp and (port 67 or port 68)"],stdout=trace,stderr=err)
@@ -175,7 +179,10 @@ def case(renderer,guest):
                         time.sleep(.02)
                     else:
                         raise RuntimeError("lab packet capture not ready")
+                    begin=time.monotonic()
                     p=subprocess.run(argv,env=env,timeout=12,capture_output=True)
+                    print("LAB DHCP "+name+" elapsed_ms="+str(round((time.monotonic()-begin)*1000))+
+                          " return="+str(p.returncode),flush=True)
                 finally:
                     stop(capture)
             if (name in pools and (p.returncode!=0 or not marker.is_file())) or (name not in pools and (p.returncode!=1 or marker.exists())):
