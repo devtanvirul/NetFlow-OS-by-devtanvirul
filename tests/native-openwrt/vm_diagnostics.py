@@ -118,6 +118,53 @@ def snapshot(sock, timeout=3, include_instruction=True):
             result['instruction_sample_error'] = type(exc).__name__
     return result
 
+def serial_classification(buffer):
+    """Classify the most recent recognized marker, never return guest text."""
+    if not isinstance(buffer, str):
+        return 'unavailable'
+    # A consumed or truncated pexpect buffer is not proof of absence.
+    markers = (
+        (r'GNU GRUB|GRUB version', 'bootloader menu'),
+        (r"Booting [\x27\x22]?OpenWrt", 'bootloader handoff'),
+        (r'Linux version [0-9]', 'kernel output'),
+        (r'Please press Enter to activate this console', 'console activation'),
+    )
+    latest = (-1, 'no recognized marker')
+    for pattern, label in markers:
+        for match in re.finditer(pattern, buffer):
+            if match.start() > latest[0]:
+                latest = (match.start(), label)
+    return latest[1]
+
+
+def progress_classification(first, later):
+    """Fixed categories only; no register value, memory or address export."""
+    a, b = low_ram_pc(first), low_ram_pc(later)
+    if a is None or b is None:
+        return 'outside guard or unavailable'
+    if a != b:
+        return 'early PC changed'
+    if a != 0x0293d01e:
+        return 'other repeated early PC'
+    def triple(registers):
+        out = []
+        for key in ('ECX', 'ESI', 'EDI'):
+            found = re.findall(r'\b'+key+r'=([0-9a-fA-F]{8})(?=\s|$)', registers)
+            if len(found) != 1:
+                return None
+            out.append(int(found[0], 16))
+        return out
+    x, y = triple(first), triple(later)
+    if x is None or y is None:
+        return 'known PC progress unavailable'
+    delta = [i-j for i,j in zip(x,y)]
+    if delta[0] > 0 and delta[0] == delta[1] == delta[2]:
+        return 'known PC equal backward progress'
+    if delta == [0,0,0]:
+        return 'known PC unchanged counters'
+    return 'known PC other counter change'
+
+
 def report(path):
     """Public CI: fixed classifications only, no candidate memory reads."""
     try:
@@ -130,11 +177,7 @@ def report(path):
             if state not in ('running', 'paused', 'shutdown', 'prelaunch'):
                 state = 'other'
             print('QMP state: ' + state, flush=True)
-            first = low_ram_pc(result.get('registers'))
-            later = low_ram_pc(result.get('registers_later'))
-            if first == later == 0x0293d01e:
-                print('QMP early boot: known repeated PC', flush=True)
-            else:
-                print('QMP early boot: other or unavailable', flush=True)
+            print('QMP progress: '+progress_classification(result.get('registers'),
+                  result.get('registers_later')), flush=True)
     except (OSError, ValueError, EOFError, TypeError, AttributeError):
         print('QMP diagnostic unavailable', flush=True)

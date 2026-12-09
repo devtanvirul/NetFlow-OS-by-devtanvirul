@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import urllib.request
 import pexpect
-from vm_diagnostics import report as qmp_report
+from vm_diagnostics import report as qmp_report, serial_classification
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 WARM=os.environ.get('NF_WARM_REBOOT')=='1'
@@ -109,13 +109,16 @@ with tempfile.TemporaryDirectory() as t:
         q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
         q.expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
         return q.match.group(1)
+    phase='initial console'
     try:
         console()
+        phase='initial readiness'
         command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
         first_boot=boot_id()
         command('tar -xzf /root/netflow-lab.tar.gz -C / && sh /root/netflow-lab.sh setup')
         print('PASS: actual QEMU OpenWrt native procd web restart and fw4 reload',flush=True)
         command('sh /root/netflow-lab.sh prepare-reboot')
+        phase='transaction reboot console'
         if WARM:
             # Keep the same QEMU process and require a new guest boot sequence.
             q.sendline('sync; reboot')
@@ -127,20 +130,25 @@ with tempfile.TemporaryDirectory() as t:
             q=boot()
             console()
         command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
+        phase='transaction reboot identity'
         if boot_id()==first_boot:raise RuntimeError('guest kernel did not reboot')
         command('sh /root/netflow-lab.sh reboot-check')
         print('PASS: actual QEMU '+('warm reboot' if WARM else 'cold boot')+' preserved device identity and restored native web service',flush=True)
         if STACK:
             command('sh /root/stack-guest.sh setup')
             before_stack_boot=boot_id()
+            phase='stack reboot console'
             q.sendline('sync; reboot')
             console()
+            phase='stack reboot readiness'
             command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null')
             if boot_id()==before_stack_boot:raise RuntimeError('integrated guest did not reboot')
             command('sh /root/stack-guest.sh check')
             print('PASS: actual integrated native musl openNDS/procd/fw4/uhttpd boot and restart',flush=True)
     except pexpect.TIMEOUT:
         print('FAIL: QEMU console timeout',flush=True)
+        print('Boot phase: '+phase,flush=True)
+        print('Serial stage: '+serial_classification(q.before),flush=True)
         qmp_report(qmp_path)
         raise SystemExit(1) from None
     finally:

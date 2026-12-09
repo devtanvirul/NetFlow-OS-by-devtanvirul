@@ -26,6 +26,16 @@ ALLOWED = frozenset(s.encode('ascii') for s in (
     'QMP state: shutdown', 'QMP state: prelaunch', 'QMP state: other',
     'QMP early boot: known repeated PC', 'QMP early boot: other or unavailable',
     'QMP diagnostic unavailable',
+    'Boot phase: initial console', 'Boot phase: initial readiness',
+    'Boot phase: transaction reboot console', 'Boot phase: transaction reboot identity',
+    'Boot phase: stack reboot console', 'Boot phase: stack reboot readiness',
+    'Serial stage: unavailable', 'Serial stage: no recognized marker',
+    'Serial stage: bootloader menu', 'Serial stage: bootloader handoff',
+    'Serial stage: kernel output', 'Serial stage: console activation',
+    'QMP progress: outside guard or unavailable', 'QMP progress: early PC changed',
+    'QMP progress: other repeated early PC', 'QMP progress: known PC progress unavailable',
+    'QMP progress: known PC equal backward progress', 'QMP progress: known PC unchanged counters',
+    'QMP progress: known PC other counter change',
 ))
 
 def approved(line):
@@ -51,6 +61,22 @@ def exit_status(code):
 
 def self_test():
     import io
+    from vm_diagnostics import serial_classification, progress_classification
+    if serial_classification("GNU GRUB\nBooting 'OpenWrt'\nLinux version 6.12\nsynthetic private text") != 'kernel output':
+        raise SystemExit('FAIL: serial classification fixture')
+    if serial_classification('synthetic private text') != 'no recognized marker':
+        raise SystemExit('FAIL: serial absence fixture')
+    def regs(n):
+        return ('CPU#0\nEIP=0293d01e CR0=00000011 A20=1 SMM=0\n'
+                'CS =0008 00000000 ffffffff 00cf9a00 DPL=0 CS32\n'
+                'EFER=0000000000000000\n'
+                f'ECX={n:08x} ESI={n+16:08x} EDI={n+32:08x}\n')
+    if progress_classification(regs(128),regs(127)) != 'known PC equal backward progress':
+        raise SystemExit('FAIL: QMP progress fixture')
+    if progress_classification(regs(128),regs(128)) != 'known PC unchanged counters':
+        raise SystemExit('FAIL: QMP unchanged fixture')
+    if progress_classification(regs(128),None) != 'outside guard or unavailable':
+        raise SystemExit('FAIL: QMP missing fixture')
     good = b'FAIL: QEMU console timeout'
     bad = (b'PASS: arbitrary synthetic sensitive text', b'QMP state: running EXTRA',
            b'prefix ' + good, good + b' EXTRA', b'\x1b[0m' + good,
