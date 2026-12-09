@@ -14,6 +14,9 @@
 #include "netifd_wan_review.h"
 #include "native_link_sample.h"
 #include "uplink_observation.h"
+#include "nds_config_review.h"
+#include "service_inventory_review.h"
+#include "dhcp_identity.h"
 #endif
 #endif
 #include <json-c/json.h>
@@ -66,7 +69,7 @@ static void stop(int sig){(void)sig;stopping=1;}
 static int64_t mono(void *p){(void)p;struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
 static int waitms(unsigned n,void *p){(void)p;struct timespec t={n/1000,(long)(n%1000)*1000000};return !nanosleep(&t,NULL)||stopping;}
 static int stopped(void *p){(void)p;return stopping;}
-typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,RUNTIME_WAN,RUNTIME_FLOWTABLES,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
+typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,RUNTIME_WAN,RUNTIME_FLOWTABLES,RUNTIME_NDS_SERVICE,RUNTIME_TABLES,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
 /* Fixed argv, bounded input/output, no shell. Private caller only. */
 static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac){
  if(!out||cap<2||cap>CAP+1||which<APPLY||which>NDS_DEAUTH)return 0;
@@ -89,6 +92,8 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
  char *const l2[]={NF_NFT_PATH,"-j","list","table","bridge","nf_l2",NULL};
  char *const forward[]={NF_NFT_PATH,"-j","list","chain","inet","nf_guard","forward",NULL};
  char *const flowtables[]={NF_NFT_PATH,"-j","list","flowtables",NULL};
+ char *const ndsservice[]={"/bin/ubus","call","service","list","{\"name\":\"opennds\"}",NULL};
+ char *const tables[]={NF_NFT_PATH,"-j","list","tables",NULL};
  char *const wanstatus[]={"/bin/ubus","call","network.interface.wan","status",NULL};
  char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
@@ -99,7 +104,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
   if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||
      chdir("/")||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||
      dup2(capture,1)<0||dup2(null,2)<0||syscall(SYS_close_range,3u,UINT_MAX,0u))_exit(126);
-  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==RUNTIME_WAN?wanstatus:which==RUNTIME_FLOWTABLES?flowtables:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
+  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==RUNTIME_WAN?wanstatus:which==RUNTIME_FLOWTABLES?flowtables:which==RUNTIME_NDS_SERVICE?ndsservice:which==RUNTIME_TABLES?tables:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
 #ifdef NF_RUNTIME_EXEC_FIXTURE
   execve("/proc/self/exe",argv,env);
 #else
@@ -164,7 +169,7 @@ static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\
 static int unguard(void){return batch_text("destroy table inet nf_boot\ndestroy table bridge nf_boot_l2\n");}
 typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir,state_dir;
 #ifdef NF_RUNTIME_WIRED_UPLINK
- int managed;nf_runtime_uplink uplink;
+ int managed;nf_runtime_uplink uplink;pid_t nds_pid;uint64_t nds_generation;
 #endif
 } service;
 static const char *runtime_wan(const service *c){
@@ -202,6 +207,33 @@ static int runtime_uplink_ok(service *c){
  int64_t last=mono(NULL);return ok&&last>=start&&last<end;
 }
 #endif
+#ifdef NF_RUNTIME_WIRED_UPLINK
+/* Recovery-enabled NDS mode: require actual pinned configuration, a single
+ * running procd registration, matching kernel process generation, and the
+ * expected nft table. Neither service PID nor table name alone suffices.
+ * Read-only sampled evidence, not authenticated control socket provenance. */
+static int runtime_nds_sample(service *c,int compare){
+ if(!NF_NDS_ENABLED||!c->managed)return 1;
+ int64_t start=mono(NULL);if(start<0||start>INT64_MAX-4500)return 0;
+ int64_t end=start+4500;pid_t pid=0;uint64_t a=0,b=0;
+ int ok=nf_nds_config_observe(end)&&
+  execute(RUNTIME_NDS_SERVICE,NULL,c->json,65537)&&
+  nf_service_inventory_parse(NF_SERVICE_OPENNDS,c->json,strlen(c->json),&pid)==NF_SERVICE_RUNNING&&
+  nf_opennds_generation(pid,end,&a)&&a&&
+  execute(RUNTIME_TABLES,NULL,c->json,16385)&&
+  nf_runtime_nds_table_parse(c->json,strlen(c->json))&&
+  nf_opennds_generation(pid,end,&b)&&a==b&&nf_nds_config_observe(end);
+ volatile char *wipe=c->json;for(size_t i=0;i<65537;i++)wipe[i]=0;
+ int64_t last=mono(NULL);
+ if(!ok||last<start||last>=end||(compare&&(pid!=c->nds_pid||a!=c->nds_generation)))return 0;
+ c->nds_pid=pid;c->nds_generation=a;return 1;
+}
+static int runtime_nds_same(service *c,int64_t end){
+ if(!NF_NDS_ENABLED||!c->managed)return 1;
+ uint64_t current=0;
+ return c->nds_generation&&nf_opennds_generation(c->nds_pid,end,&current)&&current==c->nds_generation;
+}
+#endif
 static int read_inventory(sqlite3 *db,nf_installed *p,size_t *n){sqlite3_stmt *s=NULL;size_t k=0;int rc,ok=0;if(sqlite3_prepare_v2(db,"SELECT id,down_kbps,up_kbps FROM customers ORDER BY id",-1,&s,NULL)!=SQLITE_OK)goto done;while((rc=sqlite3_step(s))==SQLITE_ROW){int64_t id=sqlite3_column_int64(s,0),d=sqlite3_column_int64(s,1),u=sqlite3_column_int64(s,2);if(k==MAX_CUSTOMERS||id<=0||d<0||d>10000000||u<0||u>10000000||sqlite3_column_type(s,1)!=SQLITE_INTEGER||sqlite3_column_type(s,2)!=SQLITE_INTEGER)goto done;p[k++]=(nf_installed){id,(int)d,(int)u};}if(rc==SQLITE_DONE){*n=k;ok=1;}done:sqlite3_finalize(s);return ok;}
 static int layout(service *c){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=0;if(!nf_nft_render(f,runtime_wan(c),NF_GATEWAY,NULL,0))goto done;
  for(size_t i=0;i<c->n;i++){const nf_installed *g=&c->inv[i];int64_t id=g->id;
@@ -230,7 +262,7 @@ static int sink(FILE *f,void *ctx){service *c=ctx;int64_t now=mono(NULL);char ou
 #ifdef NF_RUNTIME_FW4_READBACK
   if(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json,runtime_wan(c)))return 0;
 #ifdef NF_RUNTIME_WIRED_UPLINK
-  if(!runtime_uplink_ok(c))return 0;
+  if(!runtime_uplink_ok(c)||!runtime_nds_sample(c,0))return 0;
 #endif
   now=mono(NULL);if(now<c->tick_start||now-c->tick_start>7000)return 0;
 #endif
@@ -242,18 +274,27 @@ static int nds_bound(const nf_binding *b,size_t n,void *ctx){
  /* Policy has already applied, NDS is secondary. Never extend a grant here.
   * Limit total command time by the original tick and cap mutations to four. */
  int64_t ms=mono(NULL);if(ms<c->tick_start||ms-c->tick_start>=5000)return 0;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ if(!runtime_nds_same(c,c->tick_start+5000))return failure("nds instance changed");
+#endif
  if(!execute(NDS_JSON,NULL,c->json,CAP+1))return failure("nds snapshot command");
  nf_nds_observed clients[NF_NDS_MAX_CLIENTS];nf_nds_action actions[NF_NDS_MAX_CLIENTS];size_t nc=0,na=0;
  if(!nf_nds_parse(c->json,strlen(c->json),NF_GATEWAY,clients,NF_NDS_MAX_CLIENTS,&nc))return failure("nds snapshot validation");
  if(!nf_nds_plan(b,n,clients,nc,12,actions,NF_NDS_MAX_CLIENTS,&na))return failure("nds authorization plan");
  for(size_t i=0;i<na&&i<4;i++){
   ms=mono(NULL);if(ms<c->tick_start||ms-c->tick_start>=5000)return 0;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+  if(!runtime_nds_same(c,c->tick_start+5000))return failure("nds instance changed");
+#endif
   if(actions[i].authenticate){char actual[18];size_t j=0;while(j<n&&strcmp(b[j].grant.mac,actions[i].mac))j++;if(j==n||resolve(b[j].ip,actual,c)!=1||strcmp(actual,actions[i].mac))return 0;}
   char out[256],expected[96];op verb=actions[i].authenticate?NDS_AUTH:NDS_DEAUTH;
   if(!execute_arg(verb,NULL,out,sizeof out,actions[i].mac))return failure("nds mutation command");
   snprintf(expected,sizeof expected,"Client %.17s %s.\n",actions[i].mac,actions[i].authenticate?"authenticated":"deauthenticated");
   if(strcmp(out,expected))return failure("nds mutation reply");
  }
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ if(!runtime_nds_same(c,c->tick_start+5000))return failure("nds instance changed");
+#endif
  return 1;
 }
 static int clear(void *ctx){service *c=ctx;c->guarded=1;return guard(NULL);}
@@ -264,7 +305,7 @@ static int tick_policy(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_
 #ifdef NF_RUNTIME_FW4_READBACK
   if(NF_FW4_GATE&&(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json,runtime_wan(c))))return 0;
 #ifdef NF_RUNTIME_WIRED_UPLINK
-  if(!runtime_uplink_ok(c))return 0;
+  if(!runtime_uplink_ok(c)||!runtime_nds_sample(c,1))return 0;
 #endif
 #endif
   if(!unguard())return 0;
@@ -327,7 +368,7 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  service *c=calloc(1,sizeof *c);if(!c){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}c->state_dir=dir;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
 #ifdef NF_RUNTIME_WIRED_UPLINK
  if(!c->json||(c->managed=nf_runtime_tx_enabled(dir))<0||
-    (c->managed&&(!runtime_profile(c,&c->uplink)||!runtime_uplink_ok(c))))goto done;
+    (c->managed&&(!runtime_profile(c,&c->uplink)||!runtime_uplink_ok(c)||!runtime_nds_sample(c,0))))goto done;
 #endif
  if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
  sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;

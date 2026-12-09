@@ -4,7 +4,7 @@ OUT ?= out
 CC ?= cc
 CFLAGS ?= -Os
 COMMON = $(CPPFLAGS) $(CFLAGS) -std=c99 -I$(SRC)
-RUNTIME = runtime nds_adapter usage_buffer billing network neighbor enforce refresh usage supervisor service_loop fw4_policy_review runtime_uplink snapshot_profile netconfig uplink_observation netifd_wan_review native_link_sample
+RUNTIME = runtime nds_adapter usage_buffer billing network neighbor enforce refresh usage supervisor service_loop fw4_policy_review runtime_uplink snapshot_profile netconfig uplink_observation netifd_wan_review native_link_sample nds_config_review service_inventory_review dhcp_identity
 ADMIN = admin_api billing auth ledger netconfig personal_inventory
 PORTAL = portal_api billing network neighbor
 EVIDENCE = native_network_evidence snapshot_profile config_journal uplink_observation netconfig native_readback_review nft_guard_review fw4_policy_review service_inventory_review web_service_review web_listener_observe dhcp_identity nds_absence_review network_policy_review netifd_wan_review dhcp_dns_observe nds_config_review native_link_sample

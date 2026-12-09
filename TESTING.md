@@ -1,3 +1,12 @@
+## Runtime openNDS identity integration — 2026-12-09
+
+- Previous exact 129714b43d65d41ac93ca639cf98e1325eea86b1 run 48294294463/job 148269512073 SUCCESS: committed offload settings and unsafe file rejection, four wired profiles and actual guard binding, real global ip/ip6/inet flowtable rejection and restoration, affected staged compile.
+- New batch: (1) recovery-enabled NDS runtime requires exact private provisioned/openNDS active configuration before startup and grant publication; (2) fixed procd inventory sample and live pinned executable/PID start generation checks; (3) bounded actual global table list requiring unique inet nds_filter, rejects missing and alternate-family names; (4) recheck instance generation before control snapshot and each mutation and after mutation loop, compare original sample before boot guard release. No new target package dependency, no UI/DB changes, legacy unmanaged behavior preserved, existing 7s grant/5s mutation budget unchanged, no activation or scope expansion.
+- Combined targeted CI pending: synthetic private config and service inventory fixture, actual isolated nft table and kernel process generation checks (fixture-only sleep executable), altered config, table ambiguity, stale/dead/wrong instance negative controls, staged nonfixture compilation. Tests do not execute real procd, actual openNDS or complete grant-to-daemon call chain. Sampled identity does not prove control socket ownership, loaded config, table contents, or continuous containment; added command latency may fail closed on actual target. WISP and stock PPP authentication still open.
+- Next verify exact CI. Do not churn equivalent host-only checks; prioritize real native integration where prerequisites permit. Full setup apply/recovery, WISP station authentication, stock native services and IPv6/DSA qualification, private QA retention, exact-source isolated build approval, warm reboot failure and spare Cudy remain blockers. No firmware/SDK/ImageBuilder/QEMU build, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime global flowtable and committed offload integration — 2026-12-09
 
 - Previous exact 69d556b8f992ae430d002748f2ee12f32b03cbb4 run 48293466021/job 148266665941 SUCCESS: four committed wired profiles, actual matching WAN guard layout, wrong WAN/drift/unsafe files/WISP/fake PPP rejection, staged runtime/watchdog host compilation. Real netifd and PPP authentication not yet qualified.

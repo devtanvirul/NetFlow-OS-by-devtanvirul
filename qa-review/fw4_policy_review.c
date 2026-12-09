@@ -318,3 +318,35 @@ int nf_runtime_no_flowtables_parse(const char *text,size_t len){
  if(root)json_object_put(root);
  json_tokener_free(tok);return ok;
 }
+
+/* Successful bounded global list tables snapshot. Exactly one expected
+ * inet nds_filter, no alternate family of same name. Presence only,
+ * not proof of table contents, ownership or continuous integrity. */
+int nf_runtime_nds_table_parse(const char *text,size_t len){
+ if(!text||!len||len>16384||memchr(text,0,len))return 0;
+ size_t lex=0,parsed=0;if(!lexical_keys(text,len,&lex))return 0;
+ struct json_tokener *tok=json_tokener_new_ex(16);if(!tok)return 0;
+ json_tokener_set_flags(tok,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
+ json_object *root=json_tokener_parse_ex(tok,text,(int)len),*rows=NULL;
+ unsigned meta=0,nds=0;int ok=0;
+ if(!root||json_tokener_get_error(tok)!=json_tokener_success||json_tokener_get_parse_end(tok)!=len||
+    !json_object_is_type(root,json_type_object)||json_object_object_length(root)!=1||
+    !tree_keys(root,0,&parsed)||parsed!=lex||!json_object_object_get_ex(root,"nftables",&rows)||
+    !json_object_is_type(rows,json_type_array))goto done;
+ for(size_t i=0;i<json_object_array_length(rows);i++){
+  json_object *row=json_object_array_get_idx(rows,i),*o=NULL,*name=NULL,*family=NULL;
+  if(!json_object_is_type(row,json_type_object)||json_object_object_length(row)!=1)goto done;
+  if(json_object_object_get_ex(row,"metainfo",&o)){
+   if(i||meta++||!json_object_is_type(o,json_type_object)||!num(o,"json_schema_version",1))goto done;
+   continue;
+  }
+  if(!json_object_object_get_ex(row,"table",&o)||!json_object_is_type(o,json_type_object)||
+     !json_object_object_get_ex(o,"name",&name)||!json_object_is_type(name,json_type_string)||
+     !json_object_object_get_ex(o,"family",&family)||!json_object_is_type(family,json_type_string)||
+     strlen(json_object_get_string(name))!=(size_t)json_object_get_string_len(name)||
+     strlen(json_object_get_string(family))!=(size_t)json_object_get_string_len(family))goto done;
+  if(eq(o,"name","nds_filter")&&(!eq(o,"family","inet")||nds++))goto done;
+ }
+ ok=meta==1&&nds==1;
+ done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}

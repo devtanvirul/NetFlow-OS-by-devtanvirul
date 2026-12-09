@@ -1,0 +1,26 @@
+name: NetFlow runtime NDS identity integration
+on:
+  push:
+    branches: [setup-runtime-nds-identity-review]
+permissions:
+  contents: read
+jobs:
+  nds-identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libsqlite3-dev nftables iproute2 util-linux
+      - name: Verify affected private config, actual table and process identity
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NDS_CONFIG_FIXTURE -DNF_NDS_GENERATION_FIXTURE -Isrc -Iqa-review tests/test_runtime_nds_identity.c src/{nds_adapter,usage_buffer,billing,network,neighbor,enforce,refresh,usage,supervisor,service_loop,runtime_uplink,snapshot_profile,netconfig,uplink_observation}.c qa-review/{fw4_policy_review,netifd_wan_review,native_link_sample,nds_config_review,service_inventory_review,dhcp_identity}.c -lsqlite3 -ljson-c -o "$RUNNER_TEMP/nds-identity"
+          sudo unshare --net -- python3 tests/native-openwrt/runtime_nds_identity.py "$RUNNER_TEMP/nds-identity"
+      - name: Compile affected staged binaries without fixture macros
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds out/native-network-evidence

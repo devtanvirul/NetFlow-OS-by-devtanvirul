@@ -83,7 +83,11 @@ int nf_dnsmasq_generation(pid_t pid,int64_t end,uint64_t *out){
  return generation(pid,"/usr/sbin/dnsmasq",end,out);
 }
 int nf_opennds_generation(pid_t pid,int64_t end,uint64_t *out){
+#ifdef NF_NDS_GENERATION_FIXTURE
+ return generation(pid,"/usr/bin/sleep",end,out);
+#else
  return generation(pid,"/usr/bin/opennds",end,out);
+#endif
 }
 int nf_dnsmasq_identity(pid_t pid,int64_t end){
  uint64_t g;return nf_dnsmasq_generation(pid,end,&g);
