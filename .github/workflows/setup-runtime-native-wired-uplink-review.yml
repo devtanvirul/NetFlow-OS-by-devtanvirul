@@ -1,0 +1,26 @@
+name: NetFlow runtime native wired uplink
+on:
+  push:
+    branches: [setup-runtime-native-wired-uplink-review]
+permissions:
+  contents: read
+jobs:
+  wired-uplink:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libsqlite3-dev nftables iproute2 util-linux
+      - name: Verify committed wired profile and actual guard binding
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_runtime_wired_uplink.c src/{nds_adapter,usage_buffer,billing,network,neighbor,enforce,refresh,usage,supervisor,service_loop,runtime_uplink,snapshot_profile,netconfig,uplink_observation}.c qa-review/{fw4_policy_review,netifd_wan_review,native_link_sample}.c -lsqlite3 -ljson-c -o "$RUNNER_TEMP/wired"
+          sudo unshare --net -- python3 tests/native-openwrt/runtime_wired_uplink.py "$RUNNER_TEMP/wired"
+      - name: Compile affected staged runtime binaries
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds out/tx-watchdog

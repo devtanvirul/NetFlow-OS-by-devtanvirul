@@ -45,16 +45,18 @@ static inline int nf_runtime_ready_sample(int j){
  else rc=(errno==EWOULDBLOCK||errno==EAGAIN)?1:-1;
  close(fd);return rc;
 }
+static inline int nf_runtime_tx_enabled(int state){
+ struct stat st;
+ if(!fstatat(state,"tx-recovery-enabled",&st,AT_SYMLINK_NOFOLLOW))
+  return S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_nlink==1&&(st.st_mode&07777)==0600?1:-1;
+ return errno==ENOENT?0:-1;
+}
 static inline int nf_runtime_tx_enter(int state,int *held){
  if(!held)return -1;
  *held=-1;
  struct stat st,actual,path;
  if(fstat(state,&st)||!nf_runtime_tx_private_dir(&st))return -1;
- int enabled=0;
- if(!fstatat(state,"tx-recovery-enabled",&st,AT_SYMLINK_NOFOLLOW)){
-  if(!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||st.st_nlink!=1||(st.st_mode&07777)!=0600)return -1;
-  enabled=1;
- }else if(errno!=ENOENT)return -1;
+ int enabled=nf_runtime_tx_enabled(state);if(enabled<0)return -1;
  int d=openat(state,"uci-journal",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
  if(d<0)return errno==ENOENT&&!enabled?1:-1;
  int rc=-1;

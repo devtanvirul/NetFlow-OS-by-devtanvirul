@@ -14,7 +14,7 @@ int main(int argc,char **argv){
  c->tick_start=mono(NULL);assert(c->tick_start>=0);
  FILE *f=tmpfile();assert(f&&fputs("# fixture heartbeat only\n",f)>=0);
  int expected=!strcmp(argv[1],"allow");
- assert((runtime_fw4_ok(c->json)&&runtime_guards_ok(c->json))==expected);
+ assert((runtime_fw4_ok(c->json)&&runtime_guards_ok(c->json,runtime_wan(c)))==expected);
  assert(sink(f,c)==expected);
  fclose(f);free(c->json);free(c);
  return 0;

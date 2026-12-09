@@ -9,6 +9,12 @@
 #include "runtime_tx_gate.h"
 #ifdef NF_RUNTIME_FW4_READBACK
 #include "fw4_policy_review.h"
+#ifdef NF_RUNTIME_WIRED_UPLINK
+#include "runtime_uplink.h"
+#include "netifd_wan_review.h"
+#include "native_link_sample.h"
+#include "uplink_observation.h"
+#endif
 #endif
 #include <json-c/json.h>
 #include <arpa/inet.h>
@@ -60,7 +66,7 @@ static void stop(int sig){(void)sig;stopping=1;}
 static int64_t mono(void *p){(void)p;struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
 static int waitms(unsigned n,void *p){(void)p;struct timespec t={n/1000,(long)(n%1000)*1000000};return !nanosleep(&t,NULL)||stopping;}
 static int stopped(void *p){(void)p;return stopping;}
-typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
+typedef enum {APPLY,COUNTERS,NEIGHBORS,GATE,RUNTIME_L2,RUNTIME_FORWARD,RUNTIME_WAN,NDS_JSON,NDS_AUTH,NDS_DEAUTH} op;
 /* Fixed argv, bounded input/output, no shell. Private caller only. */
 static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac){
  if(!out||cap<2||cap>CAP+1||which<APPLY||which>NDS_DEAUTH)return 0;
@@ -82,6 +88,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
 #endif
  char *const l2[]={NF_NFT_PATH,"-j","list","table","bridge","nf_l2",NULL};
  char *const forward[]={NF_NFT_PATH,"-j","list","chain","inet","nf_guard","forward",NULL};
+ char *const wanstatus[]={"/bin/ubus","call","network.interface.wan","status",NULL};
  char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
  int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
  if(start<0||start>INT64_MAX-budget){close(null);close(capture);return 0;}
@@ -91,7 +98,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
   if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||
      chdir("/")||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||
      dup2(capture,1)<0||dup2(null,2)<0||syscall(SYS_close_range,3u,UINT_MAX,0u))_exit(126);
-  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
+  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==RUNTIME_L2?l2:which==RUNTIME_FORWARD?forward:which==RUNTIME_WAN?wanstatus:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
 #ifdef NF_RUNTIME_EXEC_FIXTURE
   execve("/proc/self/exe",argv,env);
 #else
@@ -145,17 +152,56 @@ static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg
 static int runtime_fw4_ok(char *buf){
  return execute(GATE,NULL,buf,262145)&&nf_fw4_runtime_policy_parse(buf,strlen(buf));
 }
-static int runtime_guards_ok(char *buf){
- return execute(RUNTIME_L2,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),1,NF_WAN)&&
-        execute(RUNTIME_FORWARD,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),0,NF_WAN);
+static int runtime_guards_ok(char *buf,const char *wan){
+ return execute(RUNTIME_L2,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),1,wan)&&
+        execute(RUNTIME_FORWARD,NULL,buf,16385)&&nf_runtime_guard_policy_parse(buf,strlen(buf),0,wan);
 }
 #endif
 static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}
 static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\nadd table inet nf_boot\nadd chain inet nf_boot input { type filter hook input priority -10; policy accept; }\nadd chain inet nf_boot forward { type filter hook forward priority -10; policy accept; }\nadd rule inet nf_boot input iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward oifname \"br-subscriber\" drop\ndestroy table bridge nf_boot_l2\nadd table bridge nf_boot_l2\nadd chain bridge nf_boot_l2 forward { type filter hook forward priority -10; policy accept; }\nadd rule bridge nf_boot_l2 forward meta ibrname \"br-subscriber\" drop\nadd rule bridge nf_boot_l2 forward meta obrname \"br-subscriber\" drop\n");}
 static int unguard(void){return batch_text("destroy table inet nf_boot\ndestroy table bridge nf_boot_l2\n");}
-typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir,state_dir;} service;
+typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir,state_dir;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ int managed;nf_runtime_uplink uplink;
+#endif
+} service;
+static const char *runtime_wan(const service *c){
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ if(c->managed)return nf_runtime_uplink_device(c->uplink.profile.mode);
+#else
+ (void)c;
+#endif
+ return NF_WAN;
+}
+#ifdef NF_RUNTIME_WIRED_UPLINK
+static int runtime_profile(service *c,nf_runtime_uplink *out){
+ int dir=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ if(dir<0)return 0;
+ int ok=nf_runtime_uplink_read(dir,out,c->json);close(dir);return ok;
+}
+/* Guarded native mode only. Fixed netifd call and actual kernel route/link
+ * readback, no request-supplied interface. PPPoE session inventory is
+ * supplemental and does not prove exact pppd/channel ownership. */
+static int runtime_uplink_ok(service *c){
+ int enabled=nf_runtime_tx_enabled(c->state_dir);
+ if(enabled<0||enabled!=c->managed)return 0;
+ if(!enabled)return 1;
+ nf_runtime_uplink a,b;nf_netifd_wan status;
+ const char *device=runtime_wan(c);int64_t start=mono(NULL);
+ if(!device||start<0||start>INT64_MAX-3500)return 0;
+ int64_t end=start+3500;
+ int ok=runtime_profile(c,&a)&&nf_runtime_uplink_same(&a,&c->uplink)&&
+  execute(RUNTIME_WAN,NULL,c->json,65537)&&
+  nf_netifd_mode_parse(c->json,strlen(c->json),a.profile.mode,device,a.profile.guest,&status)&&
+  nf_observe_mode_uplink_match(a.profile.mode,device,a.profile.guest,status.local,status.prefix,status.gateway,end)&&
+  (a.profile.mode!=NF_WIRED_PPPOE||nf_pppoe_link_sample(end))&&
+  runtime_profile(c,&b)&&nf_runtime_uplink_same(&a,&b);
+ volatile char *wipe=c->json;for(size_t i=0;i<65537;i++)wipe[i]=0;
+ int64_t last=mono(NULL);return ok&&last>=start&&last<end;
+}
+#endif
 static int read_inventory(sqlite3 *db,nf_installed *p,size_t *n){sqlite3_stmt *s=NULL;size_t k=0;int rc,ok=0;if(sqlite3_prepare_v2(db,"SELECT id,down_kbps,up_kbps FROM customers ORDER BY id",-1,&s,NULL)!=SQLITE_OK)goto done;while((rc=sqlite3_step(s))==SQLITE_ROW){int64_t id=sqlite3_column_int64(s,0),d=sqlite3_column_int64(s,1),u=sqlite3_column_int64(s,2);if(k==MAX_CUSTOMERS||id<=0||d<0||d>10000000||u<0||u>10000000||sqlite3_column_type(s,1)!=SQLITE_INTEGER||sqlite3_column_type(s,2)!=SQLITE_INTEGER)goto done;p[k++]=(nf_installed){id,(int)d,(int)u};}if(rc==SQLITE_DONE){*n=k;ok=1;}done:sqlite3_finalize(s);return ok;}
-static int layout(service *c){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=0;if(!nf_nft_render(f,NF_WAN,NF_GATEWAY,NULL,0))goto done;
+static int layout(service *c){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=0;if(!nf_nft_render(f,runtime_wan(c),NF_GATEWAY,NULL,0))goto done;
  for(size_t i=0;i<c->n;i++){const nf_installed *g=&c->inv[i];int64_t id=g->id;
  if(fprintf(f,"add set inet nf_guard u_%"PRId64" { type ether_addr . ipv4_addr; flags timeout; }\nadd set inet nf_guard d_%"PRId64" { type ipv4_addr; flags timeout; }\nadd chain inet nf_guard cu_%"PRId64"\nadd chain inet nf_guard cd_%"PRId64"\nadd counter inet nf_guard up_%"PRId64"\nadd counter inet nf_guard down_%"PRId64"\ninsert rule inet nf_guard upload ether saddr . ip saddr @u_%"PRId64" jump cu_%"PRId64"\ninsert rule inet nf_guard download ip daddr @d_%"PRId64" jump cd_%"PRId64"\n",id,id,id,id,id,id,id,id,id,id)<0)goto done;
  if(g->up_kbps&&fprintf(f,"add rule inet nf_guard cu_%"PRId64" limit rate over %"PRId64" bytes/second burst 16384 bytes drop\n",id,(int64_t)g->up_kbps*125)<0)goto done;
@@ -180,7 +226,10 @@ static int resolve(const char *ip,char mac[18],void *ctx){service *c=ctx;for(siz
 static int sink(FILE *f,void *ctx){service *c=ctx;int64_t now=mono(NULL);char out[128];/* Conservative lease budget: render deducts 10 seconds; apply <=2s. */if(now<c->tick_start||now-c->tick_start>7000)return 0;
  if(NF_FW4_GATE){
 #ifdef NF_RUNTIME_FW4_READBACK
-  if(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json))return 0;
+  if(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json,runtime_wan(c)))return 0;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+  if(!runtime_uplink_ok(c))return 0;
+#endif
   now=mono(NULL);if(now<c->tick_start||now-c->tick_start>7000)return 0;
 #endif
   if(fseek(f,0,SEEK_END)||fputs("flush set inet fw4 nf_alive\nadd element inet fw4 nf_alive { \"br-subscriber\" timeout 12s }\n",f)<0)return 0;}
@@ -211,7 +260,10 @@ static int tick_policy(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_
  if(!nf_policy_tick_bound(c->db,c->inv,c->n,c->obs,c->no,NF_GATEWAY,24,now,10,resolve,c,sink,c,nds_bound))return failure("policy reconciliation");
  if(c->guarded){
 #ifdef NF_RUNTIME_FW4_READBACK
-  if(NF_FW4_GATE&&(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json)))return 0;
+  if(NF_FW4_GATE&&(!runtime_fw4_ok(c->json)||!runtime_guards_ok(c->json,runtime_wan(c))))return 0;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+  if(!runtime_uplink_ok(c))return 0;
+#endif
 #endif
   if(!unguard())return 0;
   c->guarded=0;
@@ -271,11 +323,15 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  if(stopping){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 0;}
  if(tx_status!=1){close(lock);close(dir);return 1;}
  service *c=calloc(1,sizeof *c);if(!c){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}c->state_dir=dir;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
+#ifdef NF_RUNTIME_WIRED_UPLINK
+ if(!c->json||(c->managed=nf_runtime_tx_enabled(dir))<0||
+    (c->managed&&(!runtime_profile(c,&c->uplink)||!runtime_uplink_ok(c))))goto done;
+#endif
  if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
  sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;
  sqlite3_finalize(s);s=NULL;if(!read_inventory(c->db,c->inv,&c->n)||!generation(c)||!layout(c))goto done;
 #ifdef NF_RUNTIME_FW4_READBACK
- if(NF_FW4_GATE&&!runtime_guards_ok(c->json))goto done;
+ if(NF_FW4_GATE&&!runtime_guards_ok(c->json,runtime_wan(c)))goto done;
 #endif
  c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;nf_runtime_tx_leave(&tx_lease);
  if(!waitms(1100,NULL))goto done;
