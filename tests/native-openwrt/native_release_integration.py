@@ -24,3 +24,8 @@ with tempfile.TemporaryDirectory(prefix='nf-guard-script-') as tmp:
     path.write_text(script)
     path.chmod(0o700)
     print(run(sys.argv[1],str(path)).decode(),end='')
+# The final unsafe marker scenario must leave the real guards installed.
+obj=json.loads(run('nft','-j','list','tables'))
+names={(x['table']['family'],x['table']['name']) for x in obj['nftables'] if 'table' in x}
+assert {('inet','nf_tx_guard'),('bridge','nf_tx_guard_l2'),('inet','fw4')} <= names
+print('PASS: failed terminal release leaves both actual transaction guards installed')

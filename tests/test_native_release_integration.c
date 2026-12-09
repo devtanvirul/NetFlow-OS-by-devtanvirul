@@ -42,6 +42,17 @@ static int guard_cmd(const char *verb){
  int st;assert(waitpid(p,&st,0)==p);
  return WIFEXITED(st)&&WEXITSTATUS(st)==0;
 }
+/* Fixed synthetic heartbeat fixture only. Parent owns disposable namespace
+ * and journal lock. Test real nonempty heartbeat rejection, not a mock. */
+static void heartbeat(int add){
+ pid_t p=fork();assert(p>=0);
+ if(!p){
+  if(add)execl("/usr/sbin/nft","nft","add","element","inet","fw4","nf_alive","{","\"br-subscriber\"","timeout","12s","}",(char*)NULL);
+  else execl("/usr/sbin/nft","nft","flush","set","inet","fw4","nf_alive",(char*)NULL);
+  _exit(127);
+ }
+ int st;assert(waitpid(p,&st,0)==p&&WIFEXITED(st)&&WEXITSTATUS(st)==0);
+}
 static int noop(void *v){(void)v;return 1;}
 static int close_guard(void *v){state *f=v;f->closed=guard_cmd("close")&&nf_native_tx_guard_observe(0,deadline());return f->closed;}
 static int health(void *v){
@@ -84,7 +95,8 @@ int main(int argc,char **argv){
  static const char safe[]="config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\n";
  static const char next[]="config defaults\n option flow_offloading '0'\n option flow_offloading_hw '0'\n option auto_includes '1'\n# candidate\n";
  for(unsigned i=0;i<5;i++){put(l,names[i],i==2?safe:"prior");put(n,names[i],i==2?next:"prior");}
- put(AT_FDCWD,"release-enabled","fixture");
+ int rootfd=open(".",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ assert(rootfd>=0);put(rootfd,"release-enabled","fixture");assert(!close(rootfd));
  assert(!guard_cmd("open-release"));
  sqlite3 *d=db_open();
  assert(sqlite3_exec(d,"CREATE TABLE admin_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,subject TEXT NOT NULL,recorded_at INTEGER NOT NULL);",NULL,NULL,NULL)==SQLITE_OK);
@@ -104,9 +116,19 @@ int main(int argc,char **argv){
  put(l,"wireless","external");
  assert(!finish(&f)&&f.closed&&!f.opens&&!f.audits&&nf_live_release_status(j,actual)==2);
  put(l,"wireless","prior");
+ heartbeat(1);
+ assert(!finish(&f)&&f.closed&&!f.opens&&nf_live_release_status(j,actual)==2&&nf_native_tx_guard_observe(0,deadline()));
+ heartbeat(0);
+ assert(nf_native_tx_guard_observe(1,deadline()));
  f.health_fail=1;assert(!finish(&f)&&f.closed&&!f.opens);f.health_fail=0;
  f.open_fail=1;assert(!finish(&f)&&f.closed&&f.opens==1&&nf_live_release_status(j,actual)==2);
  f.open_fail=0;assert(finish(&f)&&!f.closed&&f.opens==2&&!f.audits&&nf_live_release_status(j,actual)==0&&count()==1);
+ assert(finish(&f)&&!f.closed&&count()==1);
+ /* With no receipt or release, startup still needs safe committed defaults.
+  * Exercise real parser failure rather than injected health_fail. */
+ put(l,"firewall","config defaults\n option flow_offloading '1'\n option flow_offloading_hw '0'\n option auto_includes '1'\n");
+ assert(!finish(&f)&&f.closed&&nf_native_tx_guard_observe(1,deadline())&&count()==1);
+ put(l,"firewall",safe);
  assert(finish(&f)&&!f.closed&&count()==1);
  assert(!symlinkat("missing",j,"live.release"));
  assert(!finish(&f)&&f.closed&&nf_live_release_status(j,actual)==-1&&!nf_live_begin_owned(j,l,n,200,id,owner,noop,NULL));
@@ -119,5 +141,6 @@ int main(int argc,char **argv){
  close(j);close(l);close(n);
  assert(!unlink("release-enabled")&&!rmdir("journal")&&!rmdir("live")&&!rmdir("candidate")&&!unlink("audit.sqlite")&&!chdir("/")&&!rmdir(root));
  puts("PASS: actual isolated nft guard script and readback, committed offload checks and durable SQLite release retry; exactly one audit");
+ puts("PASS: real nonempty heartbeat and unsafe committed defaults prevent guard release");
  return 0;
 }

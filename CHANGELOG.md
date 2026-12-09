@@ -1,3 +1,12 @@
+## Native recovery release correction — 2026-12-09
+
+- Exact 4b916f66863384e7aa518b2173ef8d5b7c103482 run 48301610571/job 148295083305 FAILURE: host integration binary compiled, fixture aborted at put() fsync(d) because AT_FDCWD is not a real directory FD. Actual durable release integration did not execute; staged diagnostic/watchdog compile skipped. Last verified checkpoint 4090387efd28ff19e680df0e4225c073ac84f549 run 48300208913 remains SUCCESS.
+- Corrective batch: (1) open private fixture root with O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC and pass real FD for release marker creation and directory fsync; preserve all durability assertions; (2) exercise actual nonempty nft heartbeat preventing terminal guard release, then clear and verify exact health; (3) unsafe committed offload settings block marker-free idle release, restore safe fixture bytes and retry; (4) independently verify final failed release leaves both actual nft guard tables present. Only fixture/workflow changes, no production security check relaxation or additional target package dependency.
+- Combined targeted host CI pending: corrected real nft/SQLite release integration and staged diagnostic/watchdog compile. Actual stock OpenWrt fw4/UCI/procd, real PPP/WISP, physical power cut, target memory/latency and continuous containment still unqualified. No new PASS until exact CI terminal evidence.
+- Next verify exact corrected CI; if verified, stop creating equivalent host-only batches. Remaining native activation/stock qualification requires independent evidence, separate private QA destination/retention plan, exact-source isolated diagnostic authorization, unresolved warm boot investigation and spare Cudy. No firmware/SDK/ImageBuilder/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED; flash_authorized=false.
+
+---
+
 ## Native recovery release integration — 2026-12-09
 
 - Previous exact 4090387efd28ff19e680df0e4225c073ac84f549 run 48300208913/job 148290172315 SUCCESS: actual final accounting reads counters only under ready journal lease; busy/release/unsafe/inventory/deny failures preserve buffered SQLite usage; staged runtime host compile.

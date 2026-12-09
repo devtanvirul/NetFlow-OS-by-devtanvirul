@@ -1,0 +1,26 @@
+name: NetFlow native recovery release correction
+on:
+  push:
+    branches: [setup-native-recovery-release-correction]
+permissions:
+  contents: read
+jobs:
+  native-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev nftables iproute2 util-linux
+      - name: Test actual guard, SQLite release and committed configuration
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NATIVE_READBACK_DIAGNOSTIC -Isrc -Iqa-review tests/test_native_release_integration.c src/{config_journal,runtime_uplink,snapshot_profile,netconfig,uplink_observation}.c qa-review/{native_readback_review,nft_guard_review,fw4_policy_review,service_inventory_review,web_service_review,web_listener_observe,dhcp_identity,nds_absence_review,network_policy_review,netifd_wan_review,dhcp_dns_observe,nds_config_review,native_link_sample}.c -lsqlite3 -ljson-c -o "$RUNNER_TEMP/release"
+          sudo unshare --net -- python3 tests/native-openwrt/native_release_integration.py "$RUNNER_TEMP/release"
+      - name: Compile affected staged diagnostic and watchdog
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/native-network-evidence out/tx-watchdog
