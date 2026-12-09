@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install host-only JSON parser development dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev
       - name: Strict bounded inventory parsing
         run: |
           set -euo pipefail
