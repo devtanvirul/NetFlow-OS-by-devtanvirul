@@ -1,3 +1,12 @@
+## Runtime/recovery coordination batch — 2026-12-09
+
+- Previous exact cc6eed7ce131bc2307bb7452c21322f7fd5d0542 run 48286582287/job 148242810948 terminal SUCCESS: paired snapshot mutation rejection, six wireless intent cases including reported channel/SSID/encryption/isolation, station radio and invalid input, staged diagnostic compile. Prior 48285484890 FAILURE preserved.
+- New batch: (1) shared nonblocking private journal reader lease for runtime policy vs recovery writer; (2) pending/terminal markers and lock contention pause policy with boot guard closed, invalidate telemetry, preserve accounting generation/counters; unsafe state fails closed; (3) startup layout and initial counter reset serialized with recovery, release lease before main loop; (4) staged non-lab watchdog verifies closed L2/L3 guard, flushes fixed fw4 heartbeat, then verifies exact empty-heartbeat guard/policy before reload/terminal health completion. No runtime grant refresh under a cooperating writer lock. No new dependencies on target, activation routes or database schema changes.
+- Targeted single CI pending: actual disposable flock/marker checks, isolated nft heartbeat flush preserving guards, changed staged reconcile/reconcile-nds/tx-watchdog host compile. No previous unrelated tests rerun. Test does not execute full watchdog/runtime concurrency on stock target. Busy startup may exhaust existing procd retries; legacy no-journal/no-marker mode unchanged; provision journal before enabling both services. Root bypass, continuous containment, loaded stock services and full topology qualification remain open.
+- Next verify exact CI. Avoid further equivalent host-only batches if no actual integration prerequisite is available. Private QA retention, exact isolated build authorization, integrated warm reboot failure and spare Cudy remain blockers. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Wireless intent correction and channel binding — 2026-12-09
 
 - Exact 50e8724eb0b1909e43dc2d65887285b237a66268 run 48285484890/job 148238890913 FAILURE: paired snapshot mutation test PASS, subsequent native link compile failed missing json-c/json.h, staged compile skipped. Not a verified wireless-intent release.

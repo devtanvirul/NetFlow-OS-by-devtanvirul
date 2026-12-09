@@ -59,6 +59,8 @@ static int run_fixed_arg(const char *verb,const char *stage){
 #ifdef NF_NATIVE_UCI_LAB
   else if(!strcmp(verb,"check"))execl("/usr/sbin/nft","nft","list","set","inet","fw4","nf_alive",(char*)0);
 #else
+  else if(!strcmp(verb,"clear-heartbeat"))
+   execl("/usr/sbin/nft","nft","flush","set","inet","fw4","nf_alive",(char*)0);
   else if(!strcmp(verb,"check")||!strcmp(verb,"guard-check"))
    execl("/usr/libexec/netflow-candidate/native-network-evidence","native-network-evidence",
          !strcmp(verb,"check")?"--recovery-health":"--recovery-guard",(char*)0);
@@ -111,7 +113,16 @@ static int close_guard(void *unused){
 #endif
 }
 typedef struct {int state,journal,active;} terminal_ctx;
-static int terminal_health(void *unused){(void)unused;return run_fixed("check");}
+static int terminal_health(void *unused){
+ (void)unused;
+#ifdef NF_NATIVE_UCI_LAB
+ return run_fixed("check");
+#else
+ /* Caller owns exclusive journal lock. Actual L2/L3 guard must be
+  * present before expiring runtime heartbeat, and rechecked with fw4. */
+ return run_fixed("guard-check")&&run_fixed("clear-heartbeat")&&run_fixed("check");
+#endif
+}
 #ifndef NF_NATIVE_UCI_LAB
 static int terminal_before_ack(void *opaque){
  terminal_ctx *c=opaque;char id[65];
@@ -141,7 +152,7 @@ static int reload(void *unused){
  #ifndef NF_NATIVE_UCI_LAB
  if(!run_fixed("guard-check"))return 0;
 #endif
- return run_fixed("reload")&&run_fixed("check");
+ return run_fixed("reload")&&terminal_health(NULL);
 }
 #ifdef NF_NATIVE_UCI_LAB
 /* Hold the DB writer reservation from the final session check through the

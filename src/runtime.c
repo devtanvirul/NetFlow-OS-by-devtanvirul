@@ -6,6 +6,7 @@
 #include "accounting_settings.h"
 #include "traffic_cache.h"
 #include "nds_adapter.h"
+#include "runtime_tx_gate.h"
 #include <json-c/json.h>
 #include <arpa/inet.h>
 #include <sys/file.h>
@@ -98,7 +99,7 @@ static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg
 static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}
 static int guard(void *p){(void)p;return batch_text("destroy table inet nf_boot\nadd table inet nf_boot\nadd chain inet nf_boot input { type filter hook input priority -10; policy accept; }\nadd chain inet nf_boot forward { type filter hook forward priority -10; policy accept; }\nadd rule inet nf_boot input iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward iifname \"br-subscriber\" drop\nadd rule inet nf_boot forward oifname \"br-subscriber\" drop\ndestroy table bridge nf_boot_l2\nadd table bridge nf_boot_l2\nadd chain bridge nf_boot_l2 forward { type filter hook forward priority -10; policy accept; }\nadd rule bridge nf_boot_l2 forward meta ibrname \"br-subscriber\" drop\nadd rule bridge nf_boot_l2 forward meta obrname \"br-subscriber\" drop\n");}
 static int unguard(void){return batch_text("destroy table inet nf_boot\ndestroy table bridge nf_boot_l2\n");}
-typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir;} service;
+typedef struct {sqlite3 *db;nf_installed inv[MAX_CUSTOMERS];size_t n;int64_t gen,tick_start;int guarded;char *json;nf_observation obs[MAX_OBS];char mac[MAX_OBS][18];size_t no;nf_sample latest[MAX_CUSTOMERS];nf_usage_buffer buffer;nf_accounting_settings cadence;int64_t last_collection_ms;int accounting_ready,cache_dir,state_dir;} service;
 static int read_inventory(sqlite3 *db,nf_installed *p,size_t *n){sqlite3_stmt *s=NULL;size_t k=0;int rc,ok=0;if(sqlite3_prepare_v2(db,"SELECT id,down_kbps,up_kbps FROM customers ORDER BY id",-1,&s,NULL)!=SQLITE_OK)goto done;while((rc=sqlite3_step(s))==SQLITE_ROW){int64_t id=sqlite3_column_int64(s,0),d=sqlite3_column_int64(s,1),u=sqlite3_column_int64(s,2);if(k==MAX_CUSTOMERS||id<=0||d<0||d>10000000||u<0||u>10000000||sqlite3_column_type(s,1)!=SQLITE_INTEGER||sqlite3_column_type(s,2)!=SQLITE_INTEGER)goto done;p[k++]=(nf_installed){id,(int)d,(int)u};}if(rc==SQLITE_DONE){*n=k;ok=1;}done:sqlite3_finalize(s);return ok;}
 static int layout(service *c){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=0;if(!nf_nft_render(f,NF_WAN,NF_GATEWAY,NULL,0))goto done;
  for(size_t i=0;i<c->n;i++){const nf_installed *g=&c->inv[i];int64_t id=g->id;
@@ -146,7 +147,7 @@ static int nds_bound(const nf_binding *b,size_t n,void *ctx){
  return 1;
 }
 static int clear(void *ctx){service *c=ctx;c->guarded=1;return guard(NULL);}
-static int tick(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_t now=time(NULL);nf_installed current[MAX_CUSTOMERS];size_t n=0;if(c->tick_start<0||!read_inventory(c->db,current,&n)||n!=c->n)return 0;for(size_t i=0;i<n;i++)if(current[i].id!=c->inv[i].id||current[i].down_kbps!=c->inv[i].down_kbps||current[i].up_kbps!=c->inv[i].up_kbps)return 0;
+static int tick_policy(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_t now=time(NULL);nf_installed current[MAX_CUSTOMERS];size_t n=0;if(c->tick_start<0||!read_inventory(c->db,current,&n)||n!=c->n)return 0;for(size_t i=0;i<n;i++)if(current[i].id!=c->inv[i].id||current[i].down_kbps!=c->inv[i].down_kbps||current[i].up_kbps!=c->inv[i].up_kbps)return 0;
  if(!neighbors(c,now))return 0;
  if(!nf_policy_tick_bound(c->db,c->inv,c->n,c->obs,c->no,NF_GATEWAY,24,now,10,resolve,c,sink,c,nds_bound))return failure("policy reconciliation");
  if(c->guarded){if(!unguard())return 0;c->guarded=0;}
@@ -155,6 +156,22 @@ static int tick(void *ctx){service *c=ctx;c->tick_start=mono(NULL);int64_t now=t
  int64_t ms=mono(NULL);if(ms<c->last_collection_ms)return 0;
  if(nf_accounting_due(c->tick_start,c->last_collection_ms,c->cadence.collection)||(c->buffer.dirty&&nf_accounting_due(ms,c->buffer.last_flush_ms,c->cadence.checkpoint))){if(!counters(c,time(NULL),c->tick_start))return failure("accounting sample");}
  return 1;}
+/* Hold the shared journal lease through nft grants/heartbeat, openNDS
+ * mutations and boot guard removal. A writer never waits for SQLite while
+ * this path tries to take its lock: lease acquisition is nonblocking. */
+static int tick(void *ctx){
+ service *c=ctx;int held=-1;
+ int rc=nf_runtime_tx_enter(c->state_dir,&held);
+ if(rc<0)return 0;
+ if(!rc){
+  nf_cache_clear(c->cache_dir);
+  /* Preserve accounting generation and counters; pause policy until idle. */
+  return clear(c);
+ }
+ int ok=tick_policy(c);
+ nf_runtime_tx_leave(&held);
+ return ok;
+}
 /* Read-only readiness probe; never publishes policy, opens guards, touches
  * SQLite, or logs daemon responses. Keep the same command execution limit. */
 static int nds_ready(void){
@@ -171,12 +188,16 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  /* A missing fw4 gate must not permit any startup or counter reset. */
  if(NF_FW4_GATE){char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;}
  if(fstatat(dir,"netflow.sqlite",&st,AT_SYMLINK_NOFOLLOW)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077)return 1;
- service *c=calloc(1,sizeof *c);if(!c)return 1;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
+ /* Serialize the startup counter/layout reset with recovery as well.
+  * Existing respawn policy handles a busy startup; keep boot guard closed. */
+ int tx_lease=-1;
+ if(nf_runtime_tx_enter(dir,&tx_lease)!=1){close(lock);close(dir);return 1;}
+ service *c=calloc(1,sizeof *c);if(!c){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}c->state_dir=dir;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
  if(!c->json||sqlite3_open_v2(NF_STATE_DIR "/netflow.sqlite",&c->db,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK)goto done;
  sqlite3_busy_timeout(c->db,500);if(sqlite3_prepare_v2(c->db,"PRAGMA user_version",-1,&s,NULL)!=SQLITE_OK||sqlite3_step(s)!=SQLITE_ROW||sqlite3_column_int(s,0)!=5)goto done;
  sqlite3_finalize(s);s=NULL;if(!read_inventory(c->db,c->inv,&c->n)||!generation(c)||!layout(c))goto done;
- c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;
+ c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;nf_runtime_tx_leave(&tx_lease);
  signal(SIGTERM,stop);signal(SIGINT,stop);if(!waitms(1100,NULL))goto done;
  nf_service_ops ops={tick,clear,mono,waitms,stopped,c};ok=nf_service_run(&ops);
- done:sqlite3_finalize(s);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(denied&&c->accounting_ready){/* Wait past last wall-second; sample only after deny. */struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}if(!counters(c,time(NULL),mono(NULL)))ok=0;}if(!nf_buffer_flush(&c->buffer,c->db))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
+ done:sqlite3_finalize(s);nf_runtime_tx_leave(&tx_lease);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(denied&&c->accounting_ready){/* Wait past last wall-second; sample only after deny. */struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}if(!counters(c,time(NULL),mono(NULL)))ok=0;}if(!nf_buffer_flush(&c->buffer,c->db))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
 }
