@@ -1,0 +1,27 @@
+name: NetFlow topology recovery adapter
+on:
+  push:
+    branches: [setup-topology-recovery-review]
+    paths:
+      - 'src/config_journal.c'
+      - 'src/config_journal.h'
+      - 'src/topology_recovery.h'
+      - 'tests/test_topology_recovery.c'
+      - '.github/workflows/setup-topology-recovery-review.yml'
+permissions:
+  contents: read
+jobs:
+  recovery-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict isolated file journal recovery checks
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_topology_recovery.c src/config_journal.c -o "$RUNNER_TEMP/recovery"
+          "$RUNNER_TEMP/recovery"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_topology_reload.c src/config_journal.c -o "$RUNNER_TEMP/topology"
+          "$RUNNER_TEMP/topology"

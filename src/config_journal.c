@@ -298,7 +298,7 @@ static int stage_same(const struct stat *a,const struct stat *b){
 /* Compare all five exact owner-private files, detecting observed replacement
  * or mutation across the full read. No permission to bypass firewall-only
  * scope. The caller holds the journal lock and owns the candidate. */
-static int change_scope(int a,int b,int snapshots,unsigned *mask){
+static int change_scope(int a,int b,const char *left,const char *right,unsigned *mask){
  if(!mask)return 0;
  *mask=0;
  struct stat before[2][NF_CONFIG_FILES],after;
@@ -306,7 +306,7 @@ static int change_scope(int a,int b,int snapshots,unsigned *mask){
  int dirs[2]={a,b};
  for(unsigned k=0;k<2;k++)for(size_t i=0;i<NF_CONFIG_FILES;i++){
   snprintf(paths[k][i],sizeof paths[k][i],"%s%s",
-           snapshots?(k?"next.":"prior."):"",names[i]);
+           k?right:left,names[i]);
   if(!stage_stat(dirs[k],paths[k][i],&before[k][i]))return 0;
  }
  char *x=malloc(LIMIT+1),*y=malloc(LIMIT+1);
@@ -329,14 +329,20 @@ static int change_scope(int a,int b,int snapshots,unsigned *mask){
 int nf_live_change_scope(int active,int candidate,unsigned *mask){
  if(!mask)return 0;
  *mask=0;
- return live_distinct(candidate,active)&&change_scope(active,candidate,0,mask);
+ return live_distinct(candidate,active)&&change_scope(active,candidate,"","",mask);
 }
 int nf_live_pending_scope(int journal,unsigned *mask){
  if(!mask)return 0;
  *mask=0;
  int64_t deadline;
  return private_dir(journal)&&live_pending(journal,&deadline)==1&&
-        change_scope(journal,journal,1,mask);
+        change_scope(journal,journal,"prior.","next.",mask);
+}
+int nf_live_prior_matches(int journal,int active){
+ unsigned mask;
+ int64_t deadline;
+ return live_distinct(journal,active)&&live_pending(journal,&deadline)==1&&
+        change_scope(journal,active,"prior.","",&mask)&&mask==0;
 }
 int nf_stage_generation_cleanup(int j){
  if(!private_dir(j))return 0;

@@ -86,6 +86,8 @@ enum {
 };
 int nf_live_change_scope(int active,int candidate,unsigned *mask);
 int nf_live_pending_scope(int journal,unsigned *mask);
+/* Exact prior/live equality while a valid pending marker still exists. */
+int nf_live_prior_matches(int journal,int active);
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);
