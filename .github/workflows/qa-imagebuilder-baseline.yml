@@ -1,0 +1,32 @@
+name: QA ImageBuilder-only baseline
+on:
+  pull_request:
+    paths:
+      - 'qa-review/verify_baseline.sh'
+      - 'qa-review/build_baseline.sh'
+      - 'qa-review/baseline_boot.py'
+      - '.github/workflows/qa-imagebuilder-baseline.yml'
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install ImageBuilder and isolated VM prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential file gawk gettext libncurses-dev libssl-dev python3 python3-pexpect rsync unzip zlib1g-dev wget curl zstd patch xz-utils qemu-system-x86 seabios fdisk e2fsprogs gnupg
+      - name: Static checks and negative fixtures
+        run: |
+          python3 qa-review/check_workflows.py
+          python3 -m py_compile qa-review/baseline_boot.py
+          bash -n qa-review/verify_baseline.sh qa-review/build_baseline.sh
+          /usr/bin/python3 qa-review/baseline_boot.py --self-test
+      - name: Verify signed stock and ImageBuilder archive
+        run: bash qa-review/verify_baseline.sh "$RUNNER_TEMP/baseline"
+      - name: Generate baseline without NetFlow SDK
+        run: bash qa-review/build_baseline.sh "$RUNNER_TEMP/baseline"
+      - name: Compare boot architecture and test baseline warm reboot
+        run: /usr/bin/python3 qa-review/baseline_boot.py "$RUNNER_TEMP/baseline"
