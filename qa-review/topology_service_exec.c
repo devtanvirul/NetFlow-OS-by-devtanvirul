@@ -72,12 +72,14 @@ static int execute(command cmd,int64_t end){
 static int verified(nf_topology_service_context *c,nf_reload_step step,int64_t end){
  return before(end)&&c->verify(c->verify_ctx,step,end)==1&&before(end);
 }
-int nf_topology_service_step(void *opaque,nf_reload_step step){
+int nf_topology_service_step_until(void *opaque,nf_reload_step step,int64_t absolute_end){
  nf_topology_service_context *c=opaque;
  if(!c||!c->verify||!c->timeout_ms||c->timeout_ms>10000)return 0;
  int64_t start=monotonic_ms();
  if(start<0)return 0;
  int64_t end=start+c->timeout_ms;
+ if(absolute_end<end)end=absolute_end;
+ if(!before(end))return 0;
  command cmds[2];unsigned n=1;
  switch(step){
   case NF_RELOAD_CHECK_GUARD:case NF_RELOAD_CHECK_HEALTH:
@@ -99,4 +101,7 @@ int nf_topology_service_step(void *opaque,nf_reload_step step){
   if(!verified(c,NF_RELOAD_CHECK_GUARD,end)||!execute(cmds[i],end)||
      !verified(c,NF_RELOAD_CHECK_GUARD,end))return 0;
  return verified(c,step,end);
+}
+int nf_topology_service_step(void *opaque,nf_reload_step step){
+ return nf_topology_service_step_until(opaque,step,INT64_MAX);
 }

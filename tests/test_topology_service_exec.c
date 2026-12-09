@@ -78,6 +78,16 @@ int main(int argc,char **argv){
  int64_t elapsed=(end.tv_sec-start.tv_sec)*1000+(end.tv_nsec-start.tv_nsec)/1000000;
  assert(elapsed>=350&&elapsed<1800);
  calls("/etc/init.d/network reload\n");assert(!unlink("slow"));
+ c.timeout_ms=10000;
+ assert(!nf_topology_service_step_until(&c,NF_RELOAD_NETWORK,0));calls("");
+ marker("slow");
+ assert(!clock_gettime(CLOCK_MONOTONIC,&start));
+ int64_t absolute=(int64_t)start.tv_sec*1000+start.tv_nsec/1000000+400;
+ assert(!nf_topology_service_step_until(&c,NF_RELOAD_NETWORK,absolute));
+ assert(!clock_gettime(CLOCK_MONOTONIC,&end));
+ elapsed=(end.tv_sec-start.tv_sec)*1000+(end.tv_nsec-start.tv_nsec)/1000000;
+ assert(elapsed>=350&&elapsed<1800);
+ calls("/etc/init.d/network reload\n");assert(!unlink("slow"));
  c.timeout_ms=10001;assert(!nf_topology_service_step(&c,NF_RELOAD_NETWORK));calls("");
  c.timeout_ms=10000;assert(!nf_topology_service_step(&c,(nf_reload_step)99));calls("");
  c.verify=NULL;assert(!nf_topology_service_step(&c,NF_RELOAD_FIREWALL));calls("");

@@ -17,4 +17,7 @@ typedef struct {
  unsigned timeout_ms;
 } nf_topology_service_context;
 int nf_topology_service_step(void *opaque,nf_reload_step step);
+/* Preserve the per-step limit, additionally cap at a shared absolute
+ * operation deadline. Never refresh that deadline between steps. */
+int nf_topology_service_step_until(void *opaque,nf_reload_step step,int64_t absolute_end);
 #endif
