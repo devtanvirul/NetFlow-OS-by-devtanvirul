@@ -1,0 +1,23 @@
+name: NetFlow unified health review
+on:
+  push:
+    branches: [setup-unified-health-review]
+    paths:
+      - 'qa-review/unified_health_review.*'
+      - 'tests/test_unified_health_review.c'
+      - '.github/workflows/setup-unified-health-review.yml'
+permissions:
+  contents: read
+jobs:
+  health-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict composition and missing proof fixture
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

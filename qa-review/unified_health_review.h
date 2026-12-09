@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef NF_UNIFIED_HEALTH_REVIEW_H
+#define NF_UNIFIED_HEALTH_REVIEW_H
+#include "topology_service_exec.h"
+#include "uplink_observation.h"
+#include <sys/types.h>
+/* Review-only composition of native observations. The mandatory supplemental
+ * provider is NOT implemented here; it must supply independently qualified
+ * evidence (not configuration intent or command exit). No production caller.
+ * Guard proof includes continuous containment and disabled hardware offload.
+ * Network proof includes native netifd DHCP provenance, wireless inventory,
+ * DSA/VLAN and IPv6 policy. DHCP proof includes sockets owned by the supplied
+ * PID, protocol responses and odhcpd state. Firewall proof includes exact
+ * fw4 chains and local input policy. Web proof includes service ownership
+ * and authenticated management path; stopped proof includes process absence. */
+typedef enum {
+ NF_PROOF_CONTAINMENT=1,NF_PROOF_NETWORK,NF_PROOF_FIREWALL,NF_PROOF_DHCP,
+ NF_PROOF_WEB_STOP,NF_PROOF_WEB_START,NF_PROOF_NDS_ABSENT,NF_PROOF_NDS_RUNNING,
+ NF_PROOF_NDS_CONFIG,NF_PROOF_END_TO_END
+} nf_health_proof;
+typedef int (*nf_health_proof_fn)(void *,nf_health_proof,pid_t,int64_t,uint64_t *);
+typedef struct {
+ nf_uplink uplink;
+ int guest;
+ const nf_bridge_member *members;
+ unsigned member_count;
+ nf_health_proof_fn proof;
+ void *proof_ctx;
+} nf_unified_health;
+int nf_unified_health_verify(void *opaque,nf_reload_step step,int64_t end_ms);
+#endif
