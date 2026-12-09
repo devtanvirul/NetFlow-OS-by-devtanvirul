@@ -1,3 +1,12 @@
+## Consolidated review checkpoint — 2026-12-09
+
+- Latest verified source: setup-unified-health-review `eeb93c66ed4f1d4f21da89050c97b7848a5dfe0f`, run [48257112341](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/actions/runs/48257112341), job 148141452980 SUCCESS. Actual host fixture rejects every missing supplemental proof and failed native check, unqualified uplink modes and ambiguous daemon state. This is NOT a native OpenWrt integrated health pass. Review branch only; no production caller. Current production firewall-only transaction scope must remain unchanged.
+- Exact evidence and release blockers: [review checkpoint matrix](qa-review/READINESS_CHECKPOINT.md). PR #18 latest development checkpoint [7544507836](https://github.com/devtanvirul/NetFlow-OS-by-devtanvirul/pull/18#issuecomment-7544507836). Do not repeat unaffected verified tests. Preserve prior history below.
+- Final BIN remains unqualified: mandatory integrated same-process warm reboot failed (run 48238366636), native runtime/evidence provider incomplete, no spare Cudy WR3000S V1 available and no private QA repository provisioned. No retained firmware artifact or release SHA. No further firmware build without explicit owner approval; no production contact, main push/merge, BIN publish or flash. No gate weakening.
+- Next meaningful source task: validate actual fw4 management/forward chain semantics against approved includes; do not treat table/set presence as readiness. Remaining independent evidence includes trusted service/socket ownership, DHCP/DNS protocol and odhcpd state, native netifd/wireless/DSA/IPv6 provenance, authenticated management reachability, openNDS identity/absence/config, continuous containment and hardware offload. No substitute fixture can establish physical or native release gates.
+
+---
+
 ## Owner-ordered firmware QA — 2026-12-09
 
 - Stage 1 review branch `qa-download-cache`, source 7dce0b89dc31164daed7e996e04ef746a7c31b7d, push run 48144006474/job 147752915549 in progress at latest inspection. Added separate `make download` retry, SDK native mirror/hash rules, actions/cache persistent dl/archive cache, corrupt completed archive repair, source SHA256 manifest and full build log upload. No new gate PASS or artifact claimed. Prior run 48124044464 also in progress. Do not duplicate either.
