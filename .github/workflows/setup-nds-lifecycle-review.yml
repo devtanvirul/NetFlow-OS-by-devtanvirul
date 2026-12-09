@@ -1,0 +1,24 @@
+name: NetFlow openNDS lifecycle review
+on:
+  push:
+    branches: [setup-nds-lifecycle-review]
+    paths:
+      - 'qa-review/nds_lifecycle_review.c'
+      - 'qa-review/nds_lifecycle_review.h'
+      - 'tests/test_nds_lifecycle_review.c'
+      - '.github/workflows/setup-nds-lifecycle-review.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict lifecycle contract fixture
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_nds_lifecycle_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/lifecycle"
+          "$RUNNER_TEMP/lifecycle"
