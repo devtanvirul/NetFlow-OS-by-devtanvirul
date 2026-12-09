@@ -1,0 +1,31 @@
+name: NetFlow native profile and service diagnostic batch
+on:
+  push:
+    branches: [setup-native-profile-batch-review]
+permissions:
+  contents: read
+jobs:
+  native-profile-batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libjson-c-dev libssl-dev libsqlite3-dev
+      - name: Verify changed snapshot profile and binding
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_snapshot_profile.c src/snapshot_profile.c src/config_journal.c -o "$RUNNER_TEMP/profile"
+          "$RUNNER_TEMP/profile"
+      - name: Compile changed staged diagnostic and verify inert CLI
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/native-network-evidence
+          set +e
+          "$RUNNER_TEMP/stage/out/native-network-evidence" --invalid
+          rc=$?
+          set -e
+          test "$rc" = 2

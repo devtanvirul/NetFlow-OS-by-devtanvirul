@@ -37,4 +37,9 @@ int nf_native_mode_dhcp_policy(nf_uplink mode,int guest,int64_t end_ms);
 /* Sampled network/pool/bridge evidence only. Not activation permission. */
 int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
  const nf_bridge_member *members,unsigned count,int64_t end_ms);
+/* Packaged diagnostic-only sampled providers, never activation authority. */
+#ifdef NF_NATIVE_READBACK_DIAGNOSTIC
+int nf_native_dns_sample(nf_uplink mode,int guest,int64_t end);
+int nf_native_nds_sample(int64_t end);
+#endif
 #endif

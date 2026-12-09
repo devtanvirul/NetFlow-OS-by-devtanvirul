@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include "native_readback_review.h"
 #include "pending_evidence.h"
+#include "snapshot_profile.h"
 #include <fcntl.h>
 #include <sys/file.h>
 #include <stdio.h>
@@ -34,8 +35,40 @@ static int pending_probe(int next){
  printf("{\"pending_firewall_evidence_observed\":%s,\"activation_ready\":false}\n",ok?"true":"false");
  return ok?0:1;
 }
+typedef struct {int profile,network,dns,nds,firewall;int64_t end;} native_sample;
+static int sample_native(void *opaque,const char *data,size_t len){
+ native_sample *s=opaque;nf_snapshot_profile p;
+ s->profile=nf_snapshot_profile_parse(data,len,&p);
+ if(!s->profile)return 1; /* valid binding, unsupported profile */
+ /* PPP device is fixed by logical WAN profile, not authenticated PPP
+  * provenance. WISP station is not guessed; network remains unobserved. */
+ if(p.mode!=NF_WISP_DHCP)
+  s->network=nf_native_mode_network_observe(p.mode,p.mode==NF_WIRED_PPPOE?"pppoe-wan":"wan",p.guest,s->end)==1;
+ s->dns=nf_native_dns_sample(p.mode,p.guest,s->end)==1;
+ s->nds=nf_native_nds_sample(s->end)==1;
+ s->firewall=observe_fw4(&s->end)==1;
+ return clock_ms()>=0&&clock_ms()<s->end;
+}
+static int native_probe(int next){
+ int state=open("/etc/netflow",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ int j=state<0?-1:openat(state,"uci-journal",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ int active=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+ int64_t now=clock_ms();native_sample s={.end=now+20000};
+ int bound=j>=0&&active>=0&&now>=0&&!flock(j,LOCK_EX|LOCK_NB)&&
+  nf_live_owned_pending_visit(j,active,next,sample_native,&s)&&clock_ms()<s.end;
+ if(active>=0)close(active);
+ if(j>=0)close(j);
+ if(state>=0)close(state);
+ if(!bound)s=(native_sample){0};
+ printf("{\"snapshot_bound\":%s,\"profile_observed\":%s,\"network_observed\":%s,\"dns_sampled\":%s,\"nds_sampled\":%s,\"firewall_observed\":%s,\"activation_ready\":false}\n",
+  bound?"true":"false",s.profile?"true":"false",s.network?"true":"false",
+  s.dns?"true":"false",s.nds?"true":"false",s.firewall?"true":"false");
+ return bound&&s.profile&&s.network&&s.dns&&s.nds&&s.firewall?0:1;
+}
 int main(int argc,char **argv){
  if(geteuid()!=0||argc!=2)return 2;
+ if(!strcmp(argv[1],"--pending-native-prior"))return native_probe(0);
+ if(!strcmp(argv[1],"--pending-native-next"))return native_probe(1);
  if(!strcmp(argv[1],"--pending-prior"))return pending_probe(0);
  if(!strcmp(argv[1],"--pending-next"))return pending_probe(1);
  int guest;

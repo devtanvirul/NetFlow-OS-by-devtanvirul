@@ -9,6 +9,8 @@
 #include "uplink_observation.h"
 #include "web_listener_observe.h"
 #include "dhcp_identity.h"
+#include "dhcp_dns_observe.h"
+#include "nds_config_review.h"
 #include "nds_absence_review.h"
 #include "network_policy_review.h"
 #include <errno.h>
@@ -252,3 +254,28 @@ int nf_native_mode_policy_observe(nf_uplink mode,const char *device,int guest,
     nf_observe_mode_bridge_membership(mode,device,guest,members,count,end)&&
     nf_native_mode_dhcp_policy(mode,guest,end)&&before(end);
 }
+
+#ifdef NF_NATIVE_READBACK_DIAGNOSTIC
+/* Actual sampled services, never a substitute for loaded config/packets,
+ * continuous ownership, stock IPv6/odhcpd or end-to-end proof. */
+int nf_native_dns_sample(nf_uplink mode,int guest,int64_t end){
+ pid_t p=0,q=0;uint64_t a=0,b=0;
+ return nf_native_mode_dhcp_policy(mode,guest,end)&&
+  nf_native_service_pid(NF_SERVICE_DNSMASQ,&p,end)==NF_SERVICE_RUNNING&&
+  nf_dnsmasq_generation(p,end,&a)==1&&a&&nf_dhcp_dns_exclusive_observe(p,guest,end)&&
+  nf_native_service_pid(NF_SERVICE_DNSMASQ,&q,end)==NF_SERVICE_RUNNING&&p==q&&
+  nf_dnsmasq_generation(q,end,&b)==1&&a==b&&
+  nf_dhcp_dns_exclusive_observe(q,guest,end)&&nf_native_mode_dhcp_policy(mode,guest,end)&&before(end);
+}
+/* Only sampled pinned config, process generation and control readiness.
+ * Not a proof that the daemon loaded the file or serves authenticated FAS. */
+int nf_native_nds_sample(int64_t end){
+ pid_t p=0,q=0;uint64_t a=0,b=0;
+ return nf_native_service_pid(NF_SERVICE_OPENNDS,&p,end)==NF_SERVICE_RUNNING&&
+  nf_opennds_generation(p,end,&a)==1&&a&&nf_nds_config_observe(end)&&
+  nf_native_nds_control_ready(end)&&
+  nf_native_service_pid(NF_SERVICE_OPENNDS,&q,end)==NF_SERVICE_RUNNING&&p==q&&
+  nf_opennds_generation(q,end,&b)==1&&a==b&&nf_nds_config_observe(end)&&before(end);
+}
+
+#endif

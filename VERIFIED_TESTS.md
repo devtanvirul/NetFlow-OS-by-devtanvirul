@@ -1,3 +1,12 @@
+## Native profile and service diagnostic batch — 2026-12-09
+
+- Previous exact f90de316ee019d13faa8a0ba3a3b019ae90adcb9 run 48280501047/job 148221472230 SUCCESS: owned prior/next binding, drift/ownerless/topology rejection and staged diagnostic host compilation.
+- Batch: (1) stable owned marker and all 15 prior/next/active file observations across snapshot visitor, rejects observed same-byte replacement; (2) strict committed fresh-install network profile derivation for DHCP/PPPoE/WISP and guest on/off, rejects unsupported config/IPv6 assignments rather than modifying; (3) packaged root-only --pending-native-prior/next native netifd/kernel wired DHCP/PPPoE sample with snapshot-derived intent, no guessed WISP station; (4) packaged sampled dnsmasq ownership and openNDS pinned config/process/control evidence, existing fw4 check, aggregate booleans only, activation_ready=false.
+- Focused single host CI for actual disposable journal/profile fixture and changed staged binary compile/invalid CLI. Pending; no new PASS. No claim of full trusted topology profile, actual PPP session, wireless/DSA, loaded configuration, protocol or continuous containment. Scope remains firewall-only. No CGI/init/watchdog activation changes. Full IPv6/billing/portal and native integrated proof remain incomplete.
+- Next verify batch CI, then actual native provider/setup/recovery integration where prerequisites allow; no repeat of unaffected IPv6 or recovery tests. Private QA retention, warm reboot, spare standard Cudy and exact build authorization remain blockers. No firmware/SDK/QEMU, production access, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Snapshot-bound native diagnostic — 2026-12-09
 
 - Exact 242ffeada6d82947c1cea132adfbdf8a8086f0c9 run 48279826506/job 148219122380 terminal SUCCESS: actual isolated routed IPv6 boundary packets deny subscriber with either heartbeat, guest/admin isolation and unrelated WAN positive controls. Static synthetic neighbors; not native NDP/L2/dual-stack qualification. Prior 48279514581 overall FAILURE preserved; ordered readback subtests PASS.

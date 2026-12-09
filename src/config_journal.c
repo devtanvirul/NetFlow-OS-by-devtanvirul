@@ -372,6 +372,35 @@ int nf_live_owned_pending_matches(int journal,int active,int next,unsigned *scop
     !(next?nf_live_next_matches(journal,active):nf_live_prior_matches(journal,active)))return 0;
  *scope=changed;return 1;
 }
+/* Visit one fixed selected network snapshot while the owned marker,
+ * both durable five-file snapshots and active files remain unchanged.
+ * All writers must honor the caller's journal lock. No activation proof. */
+int nf_live_owned_pending_visit(int journal,int active,int next,nf_snapshot_visit_fn visit,void *ctx){
+ if(!visit||(next!=0&&next!=1))return 0;
+ struct stat initial[16],last;
+ char paths[16][32];
+ int dirs[16];
+ snprintf(paths[0],sizeof paths[0],"live.pending");dirs[0]=journal;
+ for(unsigned k=0;k<3;k++)for(unsigned i=0;i<NF_CONFIG_FILES;i++){
+  unsigned at=1+k*NF_CONFIG_FILES+i;
+  snprintf(paths[at],sizeof paths[at],"%s%s",k==0?"prior.":k==1?"next.":"",names[i]);
+  dirs[at]=k==2?active:journal;
+ }
+ for(unsigned i=0;i<16;i++)if(!stage_stat(dirs[i],paths[i],&initial[i]))return 0;
+ unsigned scope=0,after=0;
+ if(!nf_live_owned_pending_matches(journal,active,next,&scope)||scope!=NF_CHANGE_FIREWALL)return 0;
+ char *buf=malloc(LIMIT+1);
+ if(!buf)return 0;
+ size_t n=0;
+ int ok=safe_read(journal,paths[next?6:1],buf,LIMIT+1,&n)==1&&
+   n==(size_t)initial[next?6:1].st_size&&!memchr(buf,0,n)&&visit(ctx,buf,n)==1;
+ volatile char *wipe=buf;for(size_t i=0;i<LIMIT+1;i++)wipe[i]=0;
+ free(buf);
+ if(!nf_live_owned_pending_matches(journal,active,next,&after)||after!=scope)ok=0;
+ for(unsigned i=0;i<16;i++)
+  if(!stage_stat(dirs[i],paths[i],&last)||!stage_same(&initial[i],&last))ok=0;
+ return ok;
+}
 /* Installed firewall-only recovery: exact snapshot binding and no writes
  * to the four unrelated configuration files. Caller holds the writer lock
  * and has established the existing firewall forwarding guard. An unrelated
