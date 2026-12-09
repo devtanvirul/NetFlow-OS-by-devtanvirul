@@ -18,9 +18,9 @@ static int pause_until(int64_t when,int64_t end){
 }
 static int valid(const nf_nds_lifecycle_sample *s,int starting){
  if(starting)return s->daemon==NF_NDS_PRESENT&&s->table==NF_NDS_PRESENT&&
-   s->pinned_config==1&&s->control_ready==1&&s->instance!=0;
+   s->pinned_config==1&&s->control_ready==1&&s->instance!=0&&s->native_instance!=0;
  return s->daemon==NF_NDS_ABSENT&&s->table==NF_NDS_ABSENT&&
-   s->instance==0&&s->control_ready==0;
+   s->instance==0&&s->native_instance==0&&s->control_ready==0;
 }
 int nf_nds_lifecycle_verify(void *opaque,nf_reload_step step,int64_t end_ms){
  nf_nds_lifecycle_context *c=opaque;
@@ -32,7 +32,7 @@ int nf_nds_lifecycle_verify(void *opaque,nf_reload_step step,int64_t end_ms){
  }
  if(!c->sample)return 0;
  unsigned consecutive=0;
- uint64_t instance=0;
+ uint64_t instance=0,native_instance=0;
  for(unsigned attempts=0;attempts<100;attempts++){
   nf_nds_lifecycle_sample s={0};
   if(c->sample(c->sample_ctx,end_ms,&s)!=1)return 0;
@@ -42,8 +42,8 @@ int nf_nds_lifecycle_verify(void *opaque,nf_reload_step step,int64_t end_ms){
      (s.table!=NF_NDS_ABSENT&&s.table!=NF_NDS_PRESENT))return 0;
   if(!valid(&s,step==NF_RELOAD_START_OPENNDS))consecutive=0;
   else{
-   if(consecutive&&instance!=s.instance)consecutive=0;
-   instance=s.instance;
+   if(consecutive&&(instance!=s.instance||native_instance!=s.native_instance))consecutive=0;
+   instance=s.instance;native_instance=s.native_instance;
    if(++consecutive==3)return 1;
   }
   if(!pause_until(now+100,end_ms))return 0;

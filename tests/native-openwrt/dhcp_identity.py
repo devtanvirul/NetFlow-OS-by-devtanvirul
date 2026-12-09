@@ -14,7 +14,12 @@ assert {x['ifname'] for x in json.loads(ip('-j','link','show'))}=={'lo'}
 assert not json.loads(ip('-j','-4','route','show','table','main'))
 ip('link','set','lo','up')
 assert shutil.which('dnsmasq')=='/usr/sbin/dnsmasq'
-observe=ctypes.CDLL(sys.argv[1]).nf_dnsmasq_identity
+lib=ctypes.CDLL(sys.argv[1])
+observe=lib.nf_dnsmasq_identity
+for name in ('nf_dnsmasq_generation','nf_opennds_generation'):
+    fn=getattr(lib,name)
+    fn.argtypes=[ctypes.c_int,ctypes.c_int64,ctypes.POINTER(ctypes.c_uint64)]
+    fn.restype=ctypes.c_int
 observe.argtypes=[ctypes.c_int,ctypes.c_int64]
 observe.restype=ctypes.c_int
 def probe(pid):
@@ -40,6 +45,16 @@ try:
         time.sleep(.05)
     else:
         raise RuntimeError('actual executable identity not accepted')
+    token=ctypes.c_uint64()
+    def generation(pid,fn=lib.nf_dnsmasq_generation):
+        token.value=0
+        return fn(pid,time.monotonic_ns()//1000000+1500,ctypes.byref(token))
+    assert generation(p.pid)==1
+    expected=token.value
+    ticks=int(open(f'/proc/{p.pid}/stat').read().rsplit(')',1)[1].split()[19])
+    assert expected==(ticks<<22)|p.pid
+    assert generation(p.pid)==1 and token.value==expected
+    assert not generation(p.pid,lib.nf_opennds_generation) and not token.value
     assert not observe(p.pid,0)
     other=subprocess.Popen(['unshare','--net','--','sh','-c','ip link set lo up; exec "$@"','sh',*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -60,4 +75,6 @@ finally:
         stop(other)
     stop(p)
 assert not probe(p.pid)
+assert not generation(p.pid) and not token.value
+print('PASS: actual daemon generation matches kernel start ticks; wrong executable and exited PID rejected')
 print('PASS: real dnsmasq executable identity, unrelated PID, exited PID, expired deadline and other-namespace rejection')

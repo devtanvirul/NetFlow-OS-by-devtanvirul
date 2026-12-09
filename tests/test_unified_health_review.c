@@ -21,7 +21,8 @@ nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *
 }
 int nf_native_fw4_postreload_observe(int64_t end){return ++fw_reads!=fw_fail_at&&allow(9,end);}
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
-int nf_dnsmasq_identity(pid_t p,int64_t end){return p==42&&allow(4,end);}
+int nf_dnsmasq_generation(pid_t p,int64_t end,uint64_t *g){*g=42;return p==42&&allow(4,end);}
+int nf_opennds_generation(pid_t p,int64_t end,uint64_t *g){*g=(uint64_t)p;return p==43&&allow(10,end);}
 int nf_dhcp_dns_owned_observe(pid_t p,int g,int64_t end){(void)g;return p==42&&allow(5,end);}
 int nf_native_wired_status(int g,int64_t end){(void)g;return allow(6,end);}
 int nf_observe_bridge_membership(int g,const nf_bridge_member *m,unsigned n,int64_t end){(void)g;(void)m;(void)n;return allow(7,end);}
@@ -42,7 +43,7 @@ int main(void){
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  }
  denied=0;
- for(failed_native=1;failed_native<=9;failed_native++)
+ for(failed_native=1;failed_native<=10;failed_native++)
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  failed_native=0;
  fw_reads=0;fw_fail_at=2;

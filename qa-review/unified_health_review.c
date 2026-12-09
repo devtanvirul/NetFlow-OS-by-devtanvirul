@@ -32,17 +32,17 @@ static int network(nf_unified_health *c,int64_t end){
   nf_observe_bridge_membership(c->guest,c->members,c->member_count,end)==1;
 }
 static int dhcp(nf_unified_health *c,int64_t end){
- pid_t p=0,q=0;
+ pid_t p=0,q=0;uint64_t a=0,b=0;
  return nf_native_service_pid(NF_SERVICE_DNSMASQ,&p,end)==NF_SERVICE_RUNNING&&
-  nf_dnsmasq_identity(p,end)==1&&nf_dhcp_dns_owned_observe(p,c->guest,end)==1&&
+  nf_dnsmasq_generation(p,end,&a)==1&&a&&nf_dhcp_dns_owned_observe(p,c->guest,end)==1&&
   proof(c,NF_PROOF_DHCP,p,end,NULL)&&
   nf_native_service_pid(NF_SERVICE_DNSMASQ,&q,end)==NF_SERVICE_RUNNING&&p==q&&
-  nf_dnsmasq_identity(q,end)==1&&nf_dhcp_dns_owned_observe(q,c->guest,end)==1;
+  nf_dnsmasq_generation(q,end,&b)==1&&a==b&&nf_dhcp_dns_owned_observe(q,c->guest,end)==1;
 }
 static int nds_sample(void *opaque,int64_t end,nf_nds_lifecycle_sample *sample){
  nf_unified_health *c=opaque;
  nf_nft_guard_inventory inv;
- pid_t p=0,q=0;uint64_t first=0,last=0;
+ pid_t p=0,q=0;uint64_t first=0,last=0,native_first=0,native_last=0;
  if(!guard(c,end)||nf_native_guard_observe(&inv,end)!=1)return 0;
  sample->table=inv.nds_present?NF_NDS_PRESENT:NF_NDS_ABSENT;
  nf_service_inventory_state state=nf_native_service_pid(NF_SERVICE_OPENNDS,&p,end);
@@ -50,13 +50,15 @@ static int nds_sample(void *opaque,int64_t end,nf_nds_lifecycle_sample *sample){
   if(!proof(c,NF_PROOF_NDS_ABSENT,0,end,NULL))return 0;
   sample->daemon=NF_NDS_ABSENT;
  }else if(state==NF_SERVICE_RUNNING){
-  if(!proof(c,NF_PROOF_NDS_RUNNING,p,end,&first)||!first)return 0;
+  if(nf_opennds_generation(p,end,&native_first)!=1||!native_first||
+     !proof(c,NF_PROOF_NDS_RUNNING,p,end,&first)||!first)return 0;
   sample->daemon=NF_NDS_PRESENT;
-  sample->instance=first;
+  sample->instance=first;sample->native_instance=native_first;
   sample->pinned_config=proof(c,NF_PROOF_NDS_CONFIG,p,end,NULL);
   sample->control_ready=nf_native_nds_control_ready(end)==1;
   if(nf_native_service_pid(NF_SERVICE_OPENNDS,&q,end)!=NF_SERVICE_RUNNING||p!=q||
-     !proof(c,NF_PROOF_NDS_RUNNING,q,end,&last)||first!=last)return 0;
+     !proof(c,NF_PROOF_NDS_RUNNING,q,end,&last)||first!=last||
+     nf_opennds_generation(q,end,&native_last)!=1||native_first!=native_last)return 0;
  }else return 0;
  return guard(c,end);
 }

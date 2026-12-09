@@ -17,20 +17,24 @@ static int sample(void *ctx,int64_t end,nf_nds_lifecycle_sample *s){
 static int other(void *ctx,nf_reload_step step,int64_t end){
  fixture *f=ctx;assert(ms()<end&&step==NF_RELOAD_CHECK_GUARD);f->other++;return 1;
 }
-#define READY(id) {NF_NDS_PRESENT,NF_NDS_PRESENT,1,1,id}
-#define STOPPED {NF_NDS_ABSENT,NF_NDS_ABSENT,0,0,0}
+#define READY(id) {NF_NDS_PRESENT,NF_NDS_PRESENT,1,1,id,id}
+#define NATIVE(id) {NF_NDS_PRESENT,NF_NDS_PRESENT,1,1,1,id}
+#define STOPPED {NF_NDS_ABSENT,NF_NDS_ABSENT,0,0,0,0}
 int main(void){
  const nf_nds_lifecycle_sample start[]={READY(1),READY(2),READY(2),READY(2)};
  const nf_nds_lifecycle_sample stop[]={
-  {NF_NDS_ABSENT,NF_NDS_PRESENT,0,0,0},STOPPED,STOPPED,STOPPED};
- const nf_nds_lifecycle_sample unknown[]={{NF_NDS_UNKNOWN,NF_NDS_ABSENT,0,0,0}};
+  {NF_NDS_ABSENT,NF_NDS_PRESENT,0,0,0,0},STOPPED,STOPPED,STOPPED};
+ const nf_nds_lifecycle_sample unknown[]={{NF_NDS_UNKNOWN,NF_NDS_ABSENT,0,0,0,0}};
  const nf_nds_lifecycle_sample not_ready[]={
-  {NF_NDS_PRESENT,NF_NDS_PRESENT,0,1,1},READY(1),
-  {NF_NDS_PRESENT,NF_NDS_PRESENT,1,0,1},READY(1),READY(1),READY(1)};
+  {NF_NDS_PRESENT,NF_NDS_PRESENT,0,1,1,1},READY(1),
+  {NF_NDS_PRESENT,NF_NDS_PRESENT,1,0,1,1},READY(1),READY(1),READY(1)};
  fixture f={start,4,0,0,0};
  nf_nds_lifecycle_context c={sample,&f,other,&f};
  int64_t begin=ms();
  assert(nf_nds_lifecycle_verify(&c,NF_RELOAD_START_OPENNDS,begin+2000)&&f.used==4&&ms()-begin>=300);
+ const nf_nds_lifecycle_sample native[]={NATIVE(1),NATIVE(2),NATIVE(2),NATIVE(2)};
+ f=(fixture){native,4,0,0,0};
+ assert(nf_nds_lifecycle_verify(&c,NF_RELOAD_START_OPENNDS,ms()+2000)&&f.used==4);
  f=(fixture){stop,4,0,0,0};
  assert(nf_nds_lifecycle_verify(&c,NF_RELOAD_STOP_OPENNDS,ms()+2000)&&f.used==4);
  f=(fixture){unknown,1,0,0,0};

@@ -12,7 +12,8 @@ typedef enum { NF_NDS_UNKNOWN=0,NF_NDS_ABSENT=1,NF_NDS_PRESENT=2 } nf_nds_presen
 typedef struct {
  nf_nds_presence daemon,table;
  int pinned_config,control_ready;
- uint64_t instance; /* trusted nonzero process generation, not PID alone */
+ uint64_t instance; /* trusted supplemental generation */
+ uint64_t native_instance; /* independently observed PID and kernel start ticks */
 } nf_nds_lifecycle_sample;
 typedef int (*nf_nds_sample_fn)(void *,int64_t,nf_nds_lifecycle_sample *);
 typedef struct {

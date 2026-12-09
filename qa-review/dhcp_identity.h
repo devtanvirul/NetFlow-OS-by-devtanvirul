@@ -9,4 +9,9 @@
  * procd ownership, configuration provenance, protocol or service readiness.
  * No mutation. Linux pidfd support mandatory; otherwise fail closed. */
 int nf_dnsmasq_identity(pid_t pid,int64_t end_ms);
+/* Fixed executable identity plus sampled PID/start ticks. Nonzero only on
+ * successful stable live observation. Not proof of continuous identity
+ * between calls, configuration, package signature or service absence. */
+int nf_dnsmasq_generation(pid_t pid,int64_t end,uint64_t *out);
+int nf_opennds_generation(pid_t pid,int64_t end,uint64_t *out);
 #endif
