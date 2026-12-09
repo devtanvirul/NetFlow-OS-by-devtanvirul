@@ -12,6 +12,9 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
+#include <linux/memfd.h>
+#include <limits.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -61,26 +64,55 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
  char canonical[18];if(which>=NDS_AUTH){if(!mac||!nf_mac_normalize(mac,canonical)||strcmp(mac,canonical))return 0;}else if(mac)return 0;
  out[0]=0;struct stat st;int in=-1;
  if(which==APPLY){if(!batch||fflush(batch)||fseek(batch,0,SEEK_SET))return 0;in=fileno(batch);if(fstat(in,&st)||!S_ISREG(st.st_mode)||st.st_size<1||st.st_size>CAP)return 0;}else if(batch)return 0;
- FILE *capture=tmpfile();int null=open("/dev/null",O_RDWR|O_CLOEXEC);if(!capture||null<0){if(capture)fclose(capture);if(null>=0)close(null);return 0;}
+ /* A successful child exit is not proof of complete output. Use the
+  * same sealed, bounded capture contract as native readback. Require
+  * ordinary stdio descriptors so dup2 cannot alias private descriptors. */
+ for(int i=0;i<3;i++)if(fcntl(i,F_GETFD)<0)return 0;
+ int capture=(int)syscall(SYS_memfd_create,"nf-runtime",MFD_CLOEXEC|MFD_ALLOW_SEALING);
+ int null=open("/dev/null",O_RDWR|O_CLOEXEC);
+ if(capture<0||null<0){if(capture>=0)close(capture);if(null>=0)close(null);return 0;}
  char *const apply[]={NF_NFT_PATH,"-f","-",NULL};char *const counters[]={NF_NFT_PATH,"-j","list","counters","table","inet","nf_guard",NULL};char *const neighbors[]={NF_IP_PATH,"-j","-4","neigh","show","dev","br-subscriber",NULL};char *const gate[]={NF_NFT_PATH,"-j","list","set","inet","fw4","nf_alive",NULL};char *const ndsjson[]={NF_NDSCTL_PATH,"json",NULL};char *const ndsauth[]={NF_NDSCTL_PATH,"auth",canonical,NULL};char *const ndsdeauth[]={NF_NDSCTL_PATH,"deauth",canonical,NULL};char *const env[]={"PATH=/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL=C",NULL};
- int64_t start=mono(NULL);if(start<0){close(null);fclose(capture);return 0;}pid_t parent=getpid(),pid=fork();
- if(pid==0){struct rlimit lim={cap-1,cap-1};if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||dup2(fileno(capture),1)<0||dup2(null,2)<0)_exit(126);for(int fd=3;fd<1024;fd++)close(fd);char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;execve(argv[0],argv,env);_exit(127);}
- close(null);int status=0,ok=0;const char *why="fork";
+ int64_t start=mono(NULL),budget=which>=NDS_JSON?1000:2000;
+ if(start<0||start>INT64_MAX-budget){close(null);close(capture);return 0;}
+ int64_t deadline=start+budget;pid_t parent=getpid(),pid=fork();
+ if(pid==0){
+  struct rlimit lim={cap-1,cap-1};
+  if(prctl(PR_SET_PDEATHSIG,SIGKILL)||getppid()!=parent||setpgid(0,0)||
+     chdir("/")||setrlimit(RLIMIT_FSIZE,&lim)||dup2(in<0?null:in,0)<0||
+     dup2(capture,1)<0||dup2(null,2)<0||syscall(SYS_close_range,3u,UINT_MAX,0u))_exit(126);
+  char *const *argv=which==APPLY?apply:which==COUNTERS?counters:which==NEIGHBORS?neighbors:which==GATE?gate:which==NDS_JSON?ndsjson:which==NDS_AUTH?ndsauth:ndsdeauth;
+#ifdef NF_RUNTIME_EXEC_FIXTURE
+  execve("/proc/self/exe",argv,env);
+#else
+  execve(argv[0],argv,env);
+#endif
+  _exit(127);
+ }
+ close(null);int status=0,ok=0,owned=pid>0;const char *why="fork";
  if(pid>0){
-  setpgid(pid,pid);
+  if(setpgid(pid,pid)&&errno!=EACCES&&errno!=ESRCH){why="group";goto cleanup;}
   for(;;){
-   pid_t r=waitpid(pid,&status,WNOHANG);
-   if(r==pid){ok=WIFEXITED(status)&&!WEXITSTATUS(status);why=ok?"output":WIFEXITED(status)?"exit":"signal";break;}
-   if(r<0&&errno!=EINTR){why="wait";break;}
    int64_t now=mono(NULL);
-   if(now<0||now-start>=(which>=NDS_JSON?1000:2000)){
-    why=now<0?"clock":"timeout";
-    kill(-pid,SIGKILL);kill(pid,SIGKILL);while(waitpid(pid,&status,0)<0&&errno==EINTR){}break;
-   }
+   if(now<start||now>=deadline){why=now<start?"clock":"timeout";break;}
+   pid_t got=waitpid(pid,&status,WNOHANG);
+   if(got==pid){owned=0;ok=WIFEXITED(status)&&WEXITSTATUS(status)==0;
+    why=ok?"output":WIFEXITED(status)?"exit":"signal";break;}
+   if(got<0&&errno!=EINTR){if(errno==ECHILD)owned=0;why="wait";break;}
    struct timespec pause={0,10000000};nanosleep(&pause,NULL);
   }
  }
- if(ok&&!fstat(fileno(capture),&st)&&st.st_size>=0&&(size_t)st.st_size<cap&&!fseek(capture,0,SEEK_SET)){size_t n=fread(out,1,(size_t)st.st_size,capture);if(n!=(size_t)st.st_size||ferror(capture)||memchr(out,0,n))ok=0;else out[n]=0;}else ok=0;
+ cleanup:
+ if(owned){kill(-pid,SIGKILL);kill(pid,SIGKILL);while(waitpid(pid,NULL,0)<0&&errno==EINTR){}}
+ /* Reject exactly saturated output and prevent any late writes from a
+  * surviving descriptor. A seal is not a proof of daemon provenance. */
+ if(ok&&!fcntl(capture,F_ADD_SEALS,F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL)&&
+    !fstat(capture,&st)&&st.st_size>=0&&(uint64_t)st.st_size<cap-1){
+  size_t n=(size_t)st.st_size;
+  int64_t last;
+  if(pread(capture,out,n,0)!=(ssize_t)n||memchr(out,0,n)||
+     (last=mono(NULL))<start||last>=deadline)ok=0;
+  else out[n]=0;
+ }else ok=0;
  if(!ok){
   out[0]=0;
   /* Fixed diagnostic categories only. Never emit MAC, argv, raw daemon
@@ -93,7 +125,7 @@ static int execute_arg(op which,FILE *batch,char *out,size_t cap,const char *mac
     !strcmp(why,"exit")?WEXITSTATUS(status):!strcmp(why,"signal")&&WIFSIGNALED(status)?WTERMSIG(status):-1);
   }
  }
- fclose(capture);return ok;
+ close(capture);return ok;
 }
 static int execute(op which,FILE *batch,char *out,size_t cap){return execute_arg(which,batch,out,cap,NULL);}
 static int batch_text(const char *s){FILE *f=tmpfile();char out[128];if(!f)return 0;int ok=fputs(s,f)>=0&&execute(APPLY,f,out,sizeof out);fclose(f);return ok;}

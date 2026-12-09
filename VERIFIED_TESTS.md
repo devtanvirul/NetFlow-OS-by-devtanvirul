@@ -1,3 +1,12 @@
+## Runtime executor hardening batch — 2026-12-09
+
+- Previous exact de6a9432b13d1774421cc5781dba9fb8cce7f9bb run 48289456322/job 148252777593 SUCCESS: journal lease, pending/receipt pause, actual readiness owner death/unsafe paths, staged runtime/watchdog compilation.
+- New batch: (1) runtime command output captured in bounded sealed memfd, reject cap-1 saturation and NUL output; (2) close all inherited descriptors >=3 with close_range, require ordinary stdio, clean cwd/environment and fixed argv; (3) check absolute monotonic deadline before wait/after read, handle child ownership/group failure and kill/reap owned failed child; (4) direct affected executor fixture and staged reconcile/reconcile-nds compile. Existing command budgets, grants, schema, UI and security guard policy unchanged. No new target package dependency.
+- Single targeted CI pending; host fixture substitutes synthetic command responses, does not execute actual nft/ip/ndsctl. Kernel syscall availability, actual resource use and integrated runtime/stock service proof remain unqualified; seals prevent post-capture writes but not proof of daemon provenance or absence of descendants. No redundant prior guard/readiness tests.
+- Next verify exact CI. Full topology setup apply, actual PPP/WISP runtime policy and complete IPv6 remain unqualified. Private QA retention, explicit exact-source isolated build authorization, integrated warm reboot failure and spare Cudy remain blockers. Avoid further equivalent host-only review batches when integration prerequisites unavailable. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Runtime/watchdog readiness integration batch — 2026-12-09
 
 - Previous exact 338d0e8971bce55c074c42552e55155cff7171b2 run 48288759809/job 148250343017 SUCCESS: actual shared journal lock/marker checks, isolated heartbeat clear preserving both transaction guards, staged runtime/watchdog host compile.
