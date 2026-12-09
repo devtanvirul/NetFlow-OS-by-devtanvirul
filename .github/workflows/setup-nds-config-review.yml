@@ -1,0 +1,28 @@
+name: NetFlow openNDS config readiness review
+on:
+  push:
+    branches: [setup-nds-config-review]
+    paths:
+      - 'qa-review/nds_config_review.*'
+      - 'qa-review/unified_health_review.c'
+      - 'tests/test_unified_health_review.c'
+      - 'tests/native-openwrt/nds_config_readiness.py'
+      - '.github/workflows/setup-nds-config-review.yml'
+permissions:
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact configuration and affected health contract
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Iqa-review -c qa-review/nds_config_review.c -o "$RUNNER_TEMP/nds-config.o"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NDS_CONFIG_FIXTURE -fPIC -shared -Iqa-review qa-review/nds_config_review.c -o "$RUNNER_TEMP/nds-config.so"
+          sudo python3 tests/native-openwrt/nds_config_readiness.py "$RUNNER_TEMP/nds-config.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

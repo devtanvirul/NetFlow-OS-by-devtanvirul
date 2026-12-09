@@ -6,6 +6,7 @@
 #include "dhcp_dns_observe.h"
 #include "web_listener_observe.h"
 #include "nds_lifecycle_review.h"
+#include "nds_config_review.h"
 #include <time.h>
 static int before(int64_t end){
  struct timespec t;
@@ -54,7 +55,8 @@ static int nds_sample(void *opaque,int64_t end,nf_nds_lifecycle_sample *sample){
      !proof(c,NF_PROOF_NDS_RUNNING,p,end,&first)||!first)return 0;
   sample->daemon=NF_NDS_PRESENT;
   sample->instance=first;sample->native_instance=native_first;
-  sample->pinned_config=proof(c,NF_PROOF_NDS_CONFIG,p,end,NULL);
+  sample->pinned_config=nf_nds_config_observe(end)==1&&
+   proof(c,NF_PROOF_NDS_CONFIG,p,end,NULL)&&nf_nds_config_observe(end)==1;
   sample->control_ready=nf_native_nds_control_ready(end)==1;
   if(nf_native_service_pid(NF_SERVICE_OPENNDS,&q,end)!=NF_SERVICE_RUNNING||p!=q||
      !proof(c,NF_PROOF_NDS_RUNNING,q,end,&last)||first!=last||

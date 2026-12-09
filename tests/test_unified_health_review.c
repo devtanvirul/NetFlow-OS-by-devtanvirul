@@ -20,6 +20,7 @@ nf_service_inventory_state nf_native_service_pid(nf_service_name service,pid_t *
  *p=service==NF_SERVICE_DNSMASQ?42:(change_pid&&++nds_calls%2==0?44:43);return NF_SERVICE_RUNNING;
 }
 int nf_native_fw4_postreload_observe(int64_t end){return ++fw_reads!=fw_fail_at&&allow(9,end);}
+int nf_nds_config_observe(int64_t end){return allow(11,end);}
 int nf_native_nds_control_ready(int64_t end){return allow(3,end)&&started;}
 int nf_dnsmasq_generation(pid_t p,int64_t end,uint64_t *g){*g=42;return p==42&&allow(4,end);}
 int nf_opennds_generation(pid_t p,int64_t end,uint64_t *g){*g=(uint64_t)p;return p==43&&allow(10,end);}
@@ -43,7 +44,7 @@ int main(void){
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  }
  denied=0;
- for(failed_native=1;failed_native<=10;failed_native++)
+ for(failed_native=1;failed_native<=11;failed_native++)
   assert(!nf_unified_health_verify(&c,NF_RELOAD_CHECK_HEALTH,ms()+450));
  failed_native=0;
  fw_reads=0;fw_fail_at=2;
