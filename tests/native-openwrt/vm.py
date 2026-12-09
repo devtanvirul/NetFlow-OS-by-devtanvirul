@@ -15,6 +15,9 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 WARM=os.environ.get('NF_WARM_REBOOT')=='1'
 STACK=os.environ.get('NF_NATIVE_NDS_IMAGE_DIR')
 if STACK and not WARM:raise RuntimeError('integrated native lab requires warm boot mode')
+ISOLATION=os.environ.get('NF_QA_ISOLATION_MODE','')
+if ISOLATION not in ('','clean','injected','setup') or (ISOLATION and not (STACK and WARM)):
+    raise RuntimeError('invalid isolated control mode')
 URL='https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/openwrt-25.12.6-x86-64-generic-ext4-combined.img.gz'
 SHA='f8538784d0288b4133a99ac2a68443e4922ffde6343e80df56a5882364b9d499'
 # Official release kmod matching the pinned stock guest kernel ABI.
@@ -35,52 +38,52 @@ with tempfile.TemporaryDirectory() as t:
         expected=SHA
     if hashlib.sha256(compressed.read_bytes()).hexdigest()!=expected:raise RuntimeError('image checksum mismatch')
     with gzip.open(compressed,'rb') as a,image.open('wb') as b:shutil.copyfileobj(a,b)
-    table=json.loads(subprocess.check_output(['sfdisk','--json',image]))['partitiontable']
-    sector=table.get('sectorsize',512); root=table['partitions'][1]
-    run('dd',f'if={image}',f'of={part}',f'bs={sector}',f'skip={root["start"]}',f'count={root["size"]}','status=none')
-    run('make','-f','packaging/openwrt/native.mk',f'OUT={p}/out','CFLAGS=-Os -Wall -Wextra -Werror','LDFLAGS=-static','LDLIBS=-lm -ldl -pthread',cwd=ROOT)
-    stage=p/'stage'; share=stage/'usr/share/netflow-candidate'; lib=stage/'usr/libexec/netflow-candidate'
-    share.mkdir(parents=True);lib.mkdir(parents=True);(stage/'root').mkdir()
-    repo=stage/'root/bridge-repo';repo.mkdir()
-    bridge=repo/BRIDGE_APK
-    urllib.request.urlretrieve(BRIDGE_URL,bridge)
-    if hashlib.sha256(bridge.read_bytes()).hexdigest()!=BRIDGE_SHA:raise RuntimeError('bridge APK checksum mismatch')
-    index=repo/'packages.adb'
-    urllib.request.urlretrieve(BRIDGE_URL.rsplit('/',1)[0]+'/packages.adb',index)
-    if hashlib.sha256(index.read_bytes()).hexdigest()!='ce8105f6fe7a6070c5964fd02174d637606ccf96d6d8f42078e6efe726a0c6cb':raise RuntimeError('bridge repository index checksum mismatch')
-    if not STACK:
-        for n in ('db-init','bootstrap','provision','tx-watchdog'):shutil.copy2(p/'out'/n,lib/n)
-    # Integrated mode keeps the actual x86 musl SDK package binaries and web roots.
-    # The publisher remains a separately built guest-only fixture.
-    # Lab-only publisher, never packaged in the production candidate.
-    run('cc','-Os','-Wall','-Wextra','-Werror','-static','-Isrc',
-        'tests/native-openwrt/uci_transaction.c','src/config_journal.c',
-        '-lsqlite3','-lm','-ldl','-pthread','-o',lib/'uci-transaction',cwd=ROOT)
-    shutil.copyfile(ROOT/'tests/native-openwrt/boot-guard-probe.init',stage/'root/boot-guard-probe.init')
-    shutil.copytree(ROOT/'db',share/'db')
-    shutil.copytree(ROOT/'integration/openwrt',share/'integration')
-    if not STACK:
-        run('sh',ROOT/'packaging/openwrt/web-roots.sh',ROOT/'ui',p/'out',share/'www')
-    else:
-        for n in ('stack-topology.init','stack-opennds.init','stack-guest.sh'):
-            shutil.copyfile(ROOT/'tests/native-openwrt'/n,stage/'root'/n)
-        (stage/'root/.netflow-native-stack-fixture').touch()
-    shutil.copyfile(ROOT/'tests/native-openwrt/vm-guest.sh',stage/'root/netflow-lab.sh')
-    (stage/'root/.netflow-qemu-fixture').touch()
-    archive=p/'lab.tar.gz';run('tar','--owner=0','--group=0','--numeric-owner','-czf',archive,'-C',stage,'.')
-    run('debugfs','-w','-R',f'write {archive} /root/netflow-lab.tar.gz',part)
-    if 'Inode:' not in subprocess.check_output(['debugfs','-R','stat /root/netflow-lab.tar.gz',part],text=True):raise RuntimeError('guest archive not written')
-    run('dd',f'if={part}',f'of={image}',f'bs={sector}',f'seek={root["start"]}','conv=notrunc','status=none')
+    if ISOLATION!='clean':
+        table=json.loads(subprocess.check_output(['sfdisk','--json',image]))['partitiontable']
+        sector=table.get('sectorsize',512); root=table['partitions'][1]
+        run('dd',f'if={image}',f'of={part}',f'bs={sector}',f'skip={root["start"]}',f'count={root["size"]}','status=none')
+        run('make','-f','packaging/openwrt/native.mk',f'OUT={p}/out','CFLAGS=-Os -Wall -Wextra -Werror','LDFLAGS=-static','LDLIBS=-lm -ldl -pthread',cwd=ROOT)
+        stage=p/'stage'; share=stage/'usr/share/netflow-candidate'; lib=stage/'usr/libexec/netflow-candidate'
+        share.mkdir(parents=True);lib.mkdir(parents=True);(stage/'root').mkdir()
+        repo=stage/'root/bridge-repo';repo.mkdir()
+        bridge=repo/BRIDGE_APK
+        urllib.request.urlretrieve(BRIDGE_URL,bridge)
+        if hashlib.sha256(bridge.read_bytes()).hexdigest()!=BRIDGE_SHA:raise RuntimeError('bridge APK checksum mismatch')
+        index=repo/'packages.adb'
+        urllib.request.urlretrieve(BRIDGE_URL.rsplit('/',1)[0]+'/packages.adb',index)
+        if hashlib.sha256(index.read_bytes()).hexdigest()!='ce8105f6fe7a6070c5964fd02174d637606ccf96d6d8f42078e6efe726a0c6cb':raise RuntimeError('bridge repository index checksum mismatch')
+        if not STACK:
+            for n in ('db-init','bootstrap','provision','tx-watchdog'):shutil.copy2(p/'out'/n,lib/n)
+        # Integrated mode keeps the actual x86 musl SDK package binaries and web roots.
+        # The publisher remains a separately built guest-only fixture.
+        # Lab-only publisher, never packaged in the production candidate.
+        run('cc','-Os','-Wall','-Wextra','-Werror','-static','-Isrc',
+            'tests/native-openwrt/uci_transaction.c','src/config_journal.c',
+            '-lsqlite3','-lm','-ldl','-pthread','-o',lib/'uci-transaction',cwd=ROOT)
+        shutil.copyfile(ROOT/'tests/native-openwrt/boot-guard-probe.init',stage/'root/boot-guard-probe.init')
+        shutil.copytree(ROOT/'db',share/'db')
+        shutil.copytree(ROOT/'integration/openwrt',share/'integration')
+        if not STACK:
+            run('sh',ROOT/'packaging/openwrt/web-roots.sh',ROOT/'ui',p/'out',share/'www')
+        else:
+            for n in ('stack-topology.init','stack-opennds.init','stack-guest.sh'):
+                shutil.copyfile(ROOT/'tests/native-openwrt'/n,stage/'root'/n)
+            (stage/'root/.netflow-native-stack-fixture').touch()
+        shutil.copyfile(ROOT/'tests/native-openwrt/vm-guest.sh',stage/'root/netflow-lab.sh')
+        (stage/'root/.netflow-qemu-fixture').touch()
+        archive=p/'lab.tar.gz';run('tar','--owner=0','--group=0','--numeric-owner','-czf',archive,'-C',stage,'.')
+        run('debugfs','-w','-R',f'write {archive} /root/netflow-lab.tar.gz',part)
+        if 'Inode:' not in subprocess.check_output(['debugfs','-R','stat /root/netflow-lab.tar.gz',part],text=True):raise RuntimeError('guest archive not written')
+        run('dd',f'if={part}',f'of={image}',f'bs={sector}',f'seek={root["start"]}','conv=notrunc','status=none')
     # Integrated candidate uses the alternative legacy PC chipset to investigate
     # the reproducible GRUB-to-kernel warm-reset stall. Stock cold/warm jobs
     # retain q35. Same guest reboot, boot-ID and security assertions; no retry.
-    comparison=os.environ.get('NF_QA_CHIPSET_COMPARISON')=='1'
-    if comparison and not STACK:raise RuntimeError('comparison requires integrated image')
-    machine='pc' if STACK and not comparison else 'q35'
+    machine='pc' if STACK else 'q35'
     reset_log=p/'qemu-reset.log'
     qmp_path=p/'qmp.sock'
     def boot():
         return pexpect.spawn('qemu-system-x86_64',([] if WARM else ['-no-reboot'])+['-D',str(reset_log),'-d','cpu_reset','-machine',machine,'-accel','tcg,thread=single','-m','512','-smp','1','-nic','none','-display','none','-serial','stdio','-monitor','none','-qmp',f'unix:{qmp_path},server=on,wait=off','-drive',f'file={image},format=raw,if=virtio'],encoding='utf-8',codec_errors='replace',timeout=240)
+    boot_started=__import__('time').monotonic()
     q=boot()
     def console():
         q.expect('Please press Enter to activate this console')
@@ -111,6 +114,50 @@ with tempfile.TemporaryDirectory() as t:
         q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
         q.expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
         return q.match.group(1)
+    def control_identity(started):
+        # Absolute 240s budget for diagnostic control, never a gate substitute.
+        def expect(pattern):
+            remaining=240-(__import__('time').monotonic()-started)
+            if remaining<=0:raise pexpect.TIMEOUT('control deadline')
+            q.expect(pattern,timeout=remaining)
+        expect('Please press Enter to activate this console')
+        q.sendline('')
+        expect(r'root@[^:\r\n]+:[^\r\n]*# ')
+        q.sendline('printf "\\nNF_%s:%s\\n" BOOT_ID "$(cat /proc/sys/kernel/random/boot_id)"')
+        expect(r'\r*\nNF_BOOT_ID:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\r*\n')
+        return q.match.group(1)
+    if ISOLATION:
+        control_phase='first'
+        try:
+            first=control_identity(boot_started)
+            print('Isolation: first boot PASS',flush=True)
+            if ISOLATION=='setup':
+                control_phase='setup'
+                command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
+                command('tar -xzf /root/netflow-lab.tar.gz -C / && sh /root/netflow-lab.sh setup')
+                command('test ! -e /etc/netflow/uci-journal/live.pending && test ! -e /etc/init.d/netflow-boot-probe')
+                print('Isolation: setup without pending transaction PASS',flush=True)
+            control_phase='warm'
+            started=__import__('time').monotonic()
+            q.sendline('sync; reboot')
+            second=control_identity(started)
+            if second==first or not q.isalive():
+                print('Isolation: reboot identity FAIL',flush=True)
+                raise SystemExit(1)
+            print('Isolation: warm reboot PASS',flush=True)
+            raise SystemExit(0)
+        except pexpect.TIMEOUT:
+            if control_phase=='warm':
+                print('Isolation: warm console timeout',flush=True)
+                qmp_report(qmp_path)
+                raise SystemExit(76) from None
+            print('Isolation: other failure',flush=True)
+            raise SystemExit(1) from None
+        except (pexpect.EOF,RuntimeError):
+            print('Isolation: other failure',flush=True)
+            raise SystemExit(1) from None
+        finally:
+            q.close(force=True)
     phase='initial console'
     try:
         console()

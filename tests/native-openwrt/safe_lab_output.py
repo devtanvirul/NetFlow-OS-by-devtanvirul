@@ -46,6 +46,9 @@ ALLOWED = frozenset(s.encode('ascii') for s in (
     'QMP mode first: protected paging off', 'QMP mode later: protected paging off',
     'QMP mode first: protected paging on', 'QMP mode later: protected paging on',
     'QMP mode first: long mode active', 'QMP mode later: long mode active',
+    'Isolation: first boot PASS', 'Isolation: setup without pending transaction PASS',
+    'Isolation: warm reboot PASS', 'Isolation: warm console timeout',
+    'Isolation: reboot identity FAIL', 'Isolation: other failure',
 ))
 
 def approved(line):
@@ -71,6 +74,16 @@ def exit_status(code):
 
 def should_compare(code):
     return code == 75
+
+
+def isolation_controls(run):
+    """Adaptive distinct controls; stop as soon as a layer is discriminated."""
+    setup = run('setup')
+    if setup != 76:
+        return
+    clean = run('clean')
+    if clean == 0:
+        run('injected')
 
 
 def integrated_digest(directory):
@@ -129,6 +142,19 @@ def self_test():
         raise SystemExit('FAIL: exit status fixtures')
     if [should_compare(n) for n in (0, 1, 75, -9)] != [False, False, True, False]:
         raise SystemExit('FAIL: comparison selection fixture')
+    for values, wanted in (
+        ([0], ['setup']), ([1], ['setup']), ([76,76], ['setup','clean']),
+        ([76,1], ['setup','clean']), ([76,0,76], ['setup','clean','injected']),
+        ([76,0,0], ['setup','clean','injected']),
+    ):
+        calls=[]
+        results=iter(values)
+        def mock(mode):
+            calls.append(mode)
+            return next(results)
+        isolation_controls(mock)
+        if calls!=wanted:
+            raise SystemExit('FAIL: isolation selection fixture')
     with tempfile.TemporaryDirectory() as folder:
         path = pathlib.Path(folder)
         (path / 'native-stack.img.gz').write_bytes(b'synthetic fixture')
@@ -145,12 +171,13 @@ def self_test():
             raise SystemExit('FAIL: changed image accepted')
     print('PASS: safe output fixtures and exit status mapping', flush=True)
 
-def run_filtered(argv, env):
+def run_filtered(argv, env, diagnostic=False):
     with tempfile.TemporaryFile(mode='w+b') as raw:
         result = subprocess.run(argv, env=env, stdout=raw, stderr=subprocess.STDOUT)
         raw.seek(0)
         for line in summaries(raw):
-            print(line, flush=True)
+            if not diagnostic or line.startswith(('Isolation: ', 'QMP ')):
+                print(line, flush=True)
     return result.returncode
 
 
@@ -166,6 +193,7 @@ def main():
     # Anonymous temporary file; no raw console, reset, register or build log export.
     env = os.environ.copy()
     env.pop('NF_QA_CHIPSET_COMPARISON', None)
+    env.pop('NF_QA_ISOLATION_MODE', None)
     if mode == 'build':
         code = run_filtered(modes[mode], env)
         print(('PASS' if code == 0 else 'FAIL') + ': isolated build', flush=True)
@@ -189,18 +217,21 @@ def main():
         return 1
     print(('PASS' if primary == 0 else 'FAIL') + ': isolated vm', flush=True)
     if should_compare(primary):
-        # One distinct diagnostic comparison, not a gate retry. vm.py makes
-        # an independent temporary scratch copy; the primary result is final.
-        print('Diagnostic only: q35 chipset, same source image', flush=True)
-        env['NF_QA_CHIPSET_COMPARISON'] = '1'
-        diagnostic = run_filtered(modes[mode], env)
-        try:
+        def control(mode):
             if integrated_digest(directory) != original:
                 raise ValueError('changed image')
-        except (OSError, ValueError):
-            print('FAIL: integrated image identity', flush=True)
+            control_env = dict(env, NF_QA_ISOLATION_MODE=mode)
+            print('Diagnostic only: '+mode+' control, same source image', flush=True)
+            code = run_filtered(modes['vm'], control_env, diagnostic=True)
+            if integrated_digest(directory) != original:
+                raise ValueError('changed image')
+            print('Diagnostic only: '+mode+' '+('PASS' if code==0 else 'FAIL'),flush=True)
+            return code
+        try:
+            isolation_controls(control)
+        except (OSError,ValueError):
+            print('FAIL: integrated image identity or control setup',flush=True)
             return 1
-        print('Diagnostic only: '+('completed' if diagnostic == 0 else 'failed'), flush=True)
     return exit_status(primary)
 
 if __name__ == '__main__':
