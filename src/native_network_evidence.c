@@ -53,7 +53,9 @@ static int native_probe(int next){
  int active=open("/etc/config",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
  int64_t now=clock_ms();native_sample s={.end=now+20000};
  int bound=j>=0&&active>=0&&now>=0&&!flock(j,LOCK_EX|LOCK_NB)&&
-  nf_live_owned_pending_visit_pair(j,active,next,sample_native,&s)&&clock_ms()<s.end;
+  nf_live_owned_pending_visit_pair(j,active,next,sample_native,&s);
+ int64_t last=clock_ms();
+ bound=bound&&last>=0&&last<s.end;
  if(active>=0)close(active);
  if(j>=0)close(j);
  if(state>=0)close(state);

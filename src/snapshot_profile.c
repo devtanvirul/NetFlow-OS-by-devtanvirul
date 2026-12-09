@@ -91,6 +91,23 @@ int nf_snapshot_profile_parse(const char *data,size_t len,nf_snapshot_profile *o
  *out=(nf_snapshot_profile){mode,guest};return 1;
 }
 
+/* Match the setup renderer's literal constraints. No quote/backslash
+ * escapes and no control bytes; never copy credential values. */
+static int setup_literal(word w){
+ for(size_t i=0;i<w.n;i++){
+  unsigned char c=(unsigned char)w.p[i];
+  if(c<32||c==127||c=='\''||c=='\\')return 0;
+ }
+ return 1;
+}
+static int radio_channel(word w,unsigned radio,int *out){
+ if(eq(w,"auto")){*out=0;return 1;}
+ if(!w.n||w.n>3||w.p[0]=='0')return 0;
+ unsigned n=0;
+ for(size_t i=0;i<w.n;i++){if(w.p[i]<'0'||w.p[i]>'9')return 0;n=n*10u+(unsigned)(w.p[i]-'0');}
+ if(radio?(n!=36&&n!=40&&n!=44&&n!=48&&n!=149&&n!=153&&n!=157&&n!=161):(n<1||n>11))return 0;
+ *out=(int)n;return 1;
+}
 static int word_same(word a,word b){return a.n==b.n&&a.n&&!memcmp(a.p,b.p,a.n);}
 int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int guest,nf_wireless_intent *out){
  if(!out)return 0;
@@ -101,7 +118,7 @@ int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int gues
  const char *const zones[]={"lan","lan","subscriber","subscriber","guest","guest","wwan"};
  unsigned seen=0,opts[9]={0},lines=0;
  word ssid[7]={0},key[7]={0};
- int section=-1,station=-1;
+ int section=-1,station=-1,channels[2]={-1,-1};
  const char *p=data,*end=data+len;
  while(p<end){
   const char *nl=memchr(p,'\n',(size_t)(end-p));
@@ -121,16 +138,18 @@ int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int gues
    const char *const ro[]={"type","path","band","channel","htmode","disabled","country","cell_density","macaddr","phy"};
    for(unsigned i=0;i<10;i++)if(eq(b,ro[i])){bit=1u<<i;break;}
    if(eq(b,"disabled")&&!eq(c,"0"))return 0;
+   if(eq(b,"type")&&!eq(c,"mac80211"))return 0;
+   if(eq(b,"channel")&&!radio_channel(c,k-7,&channels[k-7]))return 0;
   }else if(eq(b,"device")){
    if(k==6){if(eq(c,"radio0"))station=0;else if(eq(c,"radio1"))station=1;else return 0;}
    else if(!eq(c,k%2?"radio1":"radio0"))return 0;
    bit=1;
   }else if(eq(b,"mode")&&eq(c,k==6?"sta":"ap"))bit=2;
   else if(eq(b,"network")&&eq(c,zones[k]))bit=4;
-  else if(eq(b,"ssid")&&c.n<=32){ssid[k]=c;bit=8;}
+  else if(eq(b,"ssid")&&c.n<=32&&setup_literal(c)){ssid[k]=c;bit=8;}
   else if(eq(b,"encryption")&&eq(c,k==6?"psk2":k==2||k==3?"none":"sae-mixed"))bit=16;
   else if(k<6&&eq(b,"isolate")&&eq(c,k<2?"0":"1"))bit=32;
-  else if(k!=2&&k!=3&&eq(b,"key")&&c.n>=(k==6?8u:12u)&&c.n<=63){key[k]=c;bit=64;}
+  else if(k!=2&&k!=3&&eq(b,"key")&&c.n>=(k==6?8u:12u)&&c.n<=63&&setup_literal(c)){key[k]=c;bit=64;}
   if(!bit||(opts[k]&bit))return 0;
   opts[k]|=bit;
  }
@@ -143,7 +162,10 @@ int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int gues
  for(unsigned k=0;k<(guest?6u:4u);k+=2){
   if(!word_same(ssid[k],ssid[k+1])||(k!=2&&!word_same(key[k],key[k+1])))return 0;
  }
- if(mode==NF_WISP_DHCP&&station<0)return 0;
+ /* The renderer always emits both channels. An upstream station radio
+  * must remain automatic; do not alter an unsupported snapshot. */
+ if(!(opts[7]&1)||!(opts[8]&1)||channels[0]<0||channels[1]<0)return 0;
+ if(mode==NF_WISP_DHCP&&(station<0||channels[station]!=0))return 0;
  unsigned ids[]={0,2,4,6};
  for(unsigned i=0;i<4;i++){
   unsigned k=ids[i];if(!(seen&(1u<<k)))continue;
@@ -152,5 +174,5 @@ int nf_wireless_intent_parse(const char *data,size_t len,nf_uplink mode,int gues
  for(unsigned i=0;i<4;i++){
   unsigned k=ids[i];if(seen&(1u<<k))memcpy(out->ssid[i],ssid[k].p,ssid[k].n);
  }
- out->station_radio=station;return 1;
+ out->station_radio=station;out->channel[0]=channels[0];out->channel[1]=channels[1];return 1;
 }

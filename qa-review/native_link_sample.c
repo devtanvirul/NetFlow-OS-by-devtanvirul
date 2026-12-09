@@ -48,6 +48,20 @@ static int no_children(json_object *o,const char *k){
  json_object *v=NULL;
  return !json_object_object_get_ex(o,k,&v)||(json_object_is_type(v,json_type_array)&&!json_object_array_length(v));
 }
+/* Accept only an explicit reported config channel matching intent.
+ * Integer channels or the exact string "auto"/canonical decimal are
+ * supported; missing or unexpected types are unqualified. This is
+ * reported configuration, not measured RF channel or regulatory proof. */
+static int reported_channel(json_object *radio,int wanted){
+ json_object *cfg=get(radio,"config",json_type_object),*v=NULL;
+ if(!cfg||!json_object_object_get_ex(cfg,"channel",&v)||!v)return 0;
+ if(json_object_is_type(v,json_type_int))return wanted>0&&json_object_get_int64(v)==wanted;
+ if(!json_object_is_type(v,json_type_string))return 0;
+ char expected[8];
+ if(!wanted)strcpy(expected,"auto");
+ else if(snprintf(expected,sizeof expected,"%d",wanted)<=0)return 0;
+ return eq(cfg,"channel",expected);
+}
 static int wireless_parse(const char *data,size_t len,nf_uplink mode,int guest,const nf_wireless_intent *intent,nf_wireless_map *out){
  if(!out)return 0;
  memset(out,0,sizeof *out);
@@ -65,7 +79,7 @@ static int wireless_parse(const char *data,size_t len,nf_uplink mode,int guest,c
   json_object *r=get(root,radio?"radio1":"radio0",json_type_object),*list;
   if(!r||!flag(r,"up",1)||!flag(r,"pending",0)||!flag(r,"disabled",0)||
      !flag(r,"retry_setup_failed",0)||!(list=get(r,"interfaces",json_type_array))||
-     json_object_array_length(list)>4)goto done;
+     json_object_array_length(list)>4||(intent&&!reported_channel(r,intent->channel[radio])))goto done;
   for(size_t i=0;i<json_object_array_length(list);i++){
    json_object *v=json_object_array_get_idx(list,i),*cfg,*name;
    if(!json_object_is_type(v,json_type_object)||!(cfg=get(v,"config",json_type_object))||
@@ -100,6 +114,14 @@ int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,n
 int nf_wireless_map_parse_bound(const char *data,size_t len,nf_uplink mode,int guest,const nf_wireless_intent *intent,nf_wireless_map *out){
  if(!intent){if(out)memset(out,0,sizeof *out);return 0;}
  for(unsigned i=0;i<4;i++)if(!memchr(intent->ssid[i],0,sizeof intent->ssid[i])){if(out)memset(out,0,sizeof *out);return 0;}
+ if(!intent->ssid[0][0]||!intent->ssid[1][0]||
+    (!!intent->ssid[2][0]!=!!guest)||
+    (mode==NF_WISP_DHCP?(!intent->ssid[3][0]||intent->station_radio<0||intent->station_radio>1||
+     intent->channel[intent->station_radio]!=0):(intent->ssid[3][0]||intent->station_radio!=-1))||
+    intent->channel[0]<0||intent->channel[0]>11||intent->channel[1]<0||intent->channel[1]>161){
+  if(out)memset(out,0,sizeof *out);
+  return 0;
+ }
  return wireless_parse(data,len,mode,guest,intent,out);
 }
 static int sample_link(const char *name,int ppp,int radio,int64_t end,unsigned *index){

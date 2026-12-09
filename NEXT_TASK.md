@@ -1,3 +1,12 @@
+## Wireless intent correction and channel binding — 2026-12-09
+
+- Exact 50e8724eb0b1909e43dc2d65887285b237a66268 run 48285484890/job 148238890913 FAILURE: paired snapshot mutation test PASS, subsequent native link compile failed missing json-c/json.h, staged compile skipped. Not a verified wireless-intent release.
+- Combined corrective batch: restore explicit host compiler/json-c dependency installation; bind committed radio driver and planner-approved channels (WISP station radio must use auto); match reported runtime channel intent and reject missing/invalid fields; align wireless literal validation with renderer and reject failed final monotonic clock sample. New fixture negative cases. No secrets emitted, no activation, no scope expansion.
+- One targeted combined CI pending. Native reported config is not loaded key, regulatory/RF channel, authenticated association or hardware proof. Actual stock schema still needs qualification. Existing firewall-only recovery scope and activation_ready=false preserved. No firmware/SDK/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+- Verify exact corrected CI first. Avoid equivalent host-only review churn. Full actual native setup/service integration and IPv6 qualification, private QA retention, integrated warm reboot, spare Cudy and explicit build approval remain release blockers.
+
+---
+
 ## Snapshot-bound wireless setup intent batch — 2026-12-09
 
 - Previous exact 449bf0020e62c4769de4e3145c06f5770b3eac47 run 48283622855/job 148232389602 SUCCESS: six synthetic wireless mappings, PPPoE inventory parser, real isolated dummy link rejection, staged diagnostic compilation. Original 48283564151/job 148232189079 FAILURE from superseded helper naming conflict.
