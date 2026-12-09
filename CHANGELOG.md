@@ -1,3 +1,12 @@
+## Runtime shutdown accounting and recovery coordination — 2026-12-09
+
+- Previous exact db366aa0ef0fdc478144ddd1658c2534be2c3408 run 48299651821/job 148288225139 SUCCESS: durable release survives process exit after SQLite commit and receipt ack, drift/failed health/open/unsafe marker rejection, exactly one audit; affected rollback/receipt/runtime lease tests and staged runtime/watchdog compile.
+- New batch: (1) defer startup fw4/flowtable readback until after acquiring the shared recovery-ready journal lease, retaining deny-first and no DB/layout reset before verification; (2) shutdown final accounting samples actual counters only under the same shared nonblocking journal lease, after reestablishing deny and checking current customer/rate inventory and staged fixed forwarding/L2 guards; (3) skip fresh sample while writer is busy or any recovery/release marker remains, still flush previously validated buffered SQLite usage, fail on unsafe state/failed deny/inventory or readback, invalidate telemetry cache; (4) isolated actual nft layout and final counter read with SQLite checkpoint and bucket assertions, busy/release/unsafe/inventory/deny negative cases and staged runtime host compile. No schema/UI or dependency change, no activation.
+- Targeted CI pending. Unsampled traffic can be lost when a final sample is skipped or counters are reset; do not claim complete byte accounting across crashes or transaction recovery. Existing cooperative lock and fail-closed scope unchanged, not proof of actual procd/target timing or hardware. Legacy startup behavior remains otherwise unchanged. No equivalent host-only churn.
+- Next verify exact CI; remaining actual stock services, WISP/PPPoE authentication, full setup apply/recovery, IPv6/DSA/offload and warm boot qualification require independent evidence. Private QA retention, explicit exact-source isolated build approval and spare Cudy remain blockers. No firmware/SDK/ImageBuilder/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED.
+
+---
+
 ## Durable installed transaction guard release — 2026-12-09
 
 - Previous exact 0b1f59840a0b35e2e977cfd85e2255e04936c70d run 48297880052/job 148281999045 SUCCESS: actual AF_UNIX peer credentials, fixed frames, exact replies, record lock, unsafe paths, saturation and deadline; staged nonfixture host compile.

@@ -1,0 +1,26 @@
+name: NetFlow runtime accounting coordination
+on:
+  push:
+    branches: [setup-runtime-accounting-coordination-review]
+permissions:
+  contents: read
+jobs:
+  final-accounting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libjson-c-dev nftables iproute2 util-linux
+      - name: Test actual final accounting and journal coordination
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_runtime_final_accounting.c src/{nds_adapter,usage_buffer,billing,network,neighbor,enforce,refresh,usage,supervisor,service_loop}.c qa-review/fw4_policy_review.c -lsqlite3 -ljson-c -o "$RUNNER_TEMP/final-usage"
+          sudo unshare --net -- python3 tests/native-openwrt/runtime_final_accounting.py "$RUNNER_TEMP/final-usage"
+      - name: Compile affected staged runtime
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys,pathlib;sys.path.insert(0,"scripts");import openwrt_stage as s;s.stage(pathlib.Path.cwd(),pathlib.Path(sys.argv[1]))' "$RUNNER_TEMP/stage"
+          make -C "$RUNNER_TEMP/stage" -f native.mk 'CFLAGS=-Os -Wall -Wextra -Werror -pedantic' out/reconcile out/reconcile-nds

@@ -348,6 +348,39 @@ static int tick(void *ctx){
  nf_runtime_tx_leave(&held);
  return ok;
 }
+/* The final counter read must not overlap journal recovery or receipt
+ * release. Already buffered, previously validated samples may still be
+ * flushed when no new sample is safe. Never block waiting for the writer.
+ * Wait outside the lease, then acquire it immediately before readback. */
+static int final_accounting(service *c,int denied){
+ int ok=denied;
+ if(!c->db)return ok;
+ if(denied&&c->accounting_ready){
+  struct timespec pause={1,100000000};
+  int wait_rc;
+  do{wait_rc=nanosleep(&pause,&pause);}while(wait_rc&&errno==EINTR);
+  int held=-1,rc=wait_rc?-1:nf_runtime_tx_enter(c->state_dir,&held);
+  if(rc<0)ok=0;
+  else if(rc==1){
+   /* Reestablish deny under the lease: guard might have been reloaded
+    * during the wait. Do not collect unknown inventory or a failed guard. */
+   nf_installed current[MAX_CUSTOMERS];size_t n=0;
+   int safe=guard(NULL)&&read_inventory(c->db,current,&n)&&n==c->n;
+   for(size_t i=0;safe&&i<n;i++)
+    safe=current[i].id==c->inv[i].id&&current[i].up_kbps==c->inv[i].up_kbps&&current[i].down_kbps==c->inv[i].down_kbps;
+#ifdef NF_RUNTIME_FW4_READBACK
+   if(safe&&NF_FW4_GATE)safe=runtime_guards_ok(c->json,runtime_wan(c));
+#endif
+   if(!safe||!counters(c,time(NULL),mono(NULL)))ok=0;
+  }
+  nf_runtime_tx_leave(&held);
+ }
+ /* Flush even after a refused or failed final read; preserve validated
+  * buffered deltas, without manufacturing a fresh counter generation. */
+ if(!nf_buffer_flush(&c->buffer,c->db))ok=0;
+ nf_cache_clear(c->cache_dir);
+ return ok;
+}
 /* Read-only readiness probe; never publishes policy, opens guards, touches
  * SQLite, or logs daemon responses. Keep the same command execution limit. */
 static int nds_ready(void){
@@ -361,15 +394,6 @@ static int nds_ready(void){
 int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!strcmp(argv[1],"--guard"))return guard(NULL)?0:1;if(!strcmp(argv[1],"--nds-capable"))return NF_NDS_ENABLED?0:1;if(!strcmp(argv[1],"--nds-ready"))return nds_ready()?0:1;if(strcmp(argv[1],"--run"))return 2;
  int dir=open(NF_STATE_DIR,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);struct stat st;if(dir<0||fstat(dir,&st)||st.st_uid||st.st_mode&077)return 1;int lock=openat(dir,"runtime.lock",O_CREAT|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0600);if(lock<0||fstat(lock,&st)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077||flock(lock,LOCK_EX|LOCK_NB))return 1;
  if(!guard(NULL))return 1;
- /* A missing fw4 gate must not permit any startup or counter reset. */
- if(NF_FW4_GATE){
-#ifdef NF_RUNTIME_FW4_READBACK
-  char *gate=malloc(262145);int checked=gate&&runtime_fw4_ok(gate);free(gate);
-  if(!checked)return 1;
-#else
-  char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate))return 1;
-#endif
- }
  if(fstatat(dir,"netflow.sqlite",&st,AT_SYMLINK_NOFOLLOW)||!S_ISREG(st.st_mode)||st.st_uid||st.st_mode&077)return 1;
  /* Wait without consuming procd respawn budget while the cooperating
   * watcher is busy or not ready. No layout/counter/DB reset while waiting.
@@ -381,6 +405,15 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  }
  if(stopping){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 0;}
  if(tx_status!=1){close(lock);close(dir);return 1;}
+ /* A missing fw4 gate must not permit any startup or counter reset. */
+ if(NF_FW4_GATE){
+#ifdef NF_RUNTIME_FW4_READBACK
+  char *gate=malloc(262145);int checked=gate&&runtime_fw4_ok(gate);free(gate);
+  if(!checked){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}
+#else
+  char gate[8192];if(!execute(GATE,NULL,gate,sizeof gate)){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}
+#endif
+ }
  service *c=calloc(1,sizeof *c);if(!c){nf_runtime_tx_leave(&tx_lease);close(lock);close(dir);return 1;}c->state_dir=dir;c->cache_dir=nf_cache_dir(NF_CACHE_DIR,1);nf_cache_clear(c->cache_dir);c->json=malloc(CAP+1);int ok=0;sqlite3_stmt *s=NULL;
 #ifdef NF_RUNTIME_WIRED_UPLINK
  if(!c->json||(c->managed=nf_runtime_tx_enabled(dir))<0||
@@ -395,5 +428,5 @@ int main(int argc,char **argv){if(geteuid()!=0||argc!=2)return 2;umask(077);if(!
  c->buffer=(nf_usage_buffer){.latest=c->latest,.count=c->n};if(!nf_accounting_read(c->db,&c->cadence)||!counters(c,time(NULL),mono(NULL)))goto done;c->accounting_ready=1;nf_runtime_tx_leave(&tx_lease);
  if(!waitms(1100,NULL))goto done;
  nf_service_ops ops={tick,clear,mono,waitms,stopped,c};ok=nf_service_run(&ops);
- done:sqlite3_finalize(s);nf_runtime_tx_leave(&tx_lease);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(denied&&c->accounting_ready){/* Wait past last wall-second; sample only after deny. */struct timespec pause={1,100000000};while(nanosleep(&pause,&pause)&&errno==EINTR){}if(!counters(c,time(NULL),mono(NULL)))ok=0;}if(!nf_buffer_flush(&c->buffer,c->db))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
+ done:sqlite3_finalize(s);nf_runtime_tx_leave(&tx_lease);int denied=guard(NULL);if(!denied)ok=0;if(c->db){if(!final_accounting(c,denied))ok=0;sqlite3_close(c->db);}nf_cache_clear(c->cache_dir);if(c->cache_dir>=0)close(c->cache_dir);free(c->json);free(c);close(lock);close(dir);return ok?0:1;
 }
