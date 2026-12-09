@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef NF_FW4_POLICY_REVIEW_H
+#define NF_FW4_POLICY_REVIEW_H
+#include <stddef.h>
+/* Review-only post-reload snapshot check. Requires complete successful
+ * nft -j list ruleset from the trusted namespace. Checks the exact first
+ * eight input and first two forward rules from approved NetFlow includes,
+ * base-chain metadata, and empty timeout ifname heartbeat set. Rejects
+ * flowtables. No proof of subsequent stock policy, other base chains,
+ * hardware offload, ongoing containment or authenticated connectivity.
+ * A populated heartbeat is outside this narrow post-reload profile. */
+int nf_fw4_policy_parse(const char *text,size_t len);
+#endif

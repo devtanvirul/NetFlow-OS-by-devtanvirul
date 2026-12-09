@@ -1,0 +1,31 @@
+name: NetFlow netifd wired status review
+on:
+  push:
+    branches: [setup-netifd-status-review]
+    paths:
+      - 'qa-review/netifd_wan_review.*'
+      - 'qa-review/native_readback_review.*'
+      - 'src/uplink_observation.*'
+      - 'qa-review/unified_health_review.c'
+      - 'tests/test_netifd_wan_review.c'
+      - '.github/workflows/setup-netifd-status-review.yml'
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only JSON dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev
+      - name: Strict compile and status fixture
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -c src/uplink_observation.c -o "$RUNNER_TEMP/uplink.o"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -DNF_NATIVE_READBACK_REVIEW -DNF_NATIVE_READBACK_FIXTURE -Isrc -Iqa-review tests/test_netifd_wan_review.c qa-review/native_readback_review.c qa-review/netifd_wan_review.c qa-review/nft_guard_review.c qa-review/fw4_policy_review.c qa-review/service_inventory_review.c src/netconfig.c -ljson-c -o "$RUNNER_TEMP/status"
+          "$RUNNER_TEMP/status"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

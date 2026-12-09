@@ -52,6 +52,12 @@ typedef int (*nf_decision_fn)(void *ctx,int64_t deadline);
  * reload, and after reload. On rejection after marker, recover independently
  * of the session. Caller must retain the forwarding guard until reconciliation. */
 int nf_live_begin_owned_guarded(int journal,int active,int candidate,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx);
+/* Review adapter: explicit complete recovery handler on publication failure,
+ * including failures before the pending marker. It must inspect the journal,
+ * establish containment, restore/reload independently of the session and
+ * leave pending intact on failure. Return value of begin remains failure.
+ * Existing entry points retain their previous rollback behavior. */
+int nf_live_begin_owned_guarded_recovery(int journal,int active,int candidate,int64_t deadline,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx,nf_reload_fn recover,void *recover_ctx);
 int nf_live_confirm_guarded(int journal,int active,int64_t now,const char *id,const char *owner,nf_reload_fn reload,void *ctx,nf_decision_fn decision,void *decision_ctx);
 /* Terminal receipt: 0 none, 1 confirmed, 2 rolled back, -1 invalid or
  * directory sync failure. Positive results require a durable terminal rename.
@@ -74,6 +80,27 @@ int nf_stage_generation_snapshot(int journal,int dest);
  * Caller holds the same journal lock and authenticates the owner. */
 int nf_stage_generation_publish_bound(int journal,int source,const char *owner,const char *generation);
 int nf_stage_generation_snapshot_bound(int journal,int dest,const char *owner,const char *generation);
+/* Read-only exact byte-change classification. Return 1 and a possibly zero
+ * mask on valid inputs; on any invalid input return 0 and clear mask.
+ * Caller serializes all writers; candidate is exclusively owned/validated.
+ * Pending scope reads durable prior/next snapshots, never live files.
+ * These are planning helpers, not permission to apply a topology. */
+enum {
+ NF_CHANGE_NETWORK=1u<<0, NF_CHANGE_WIRELESS=1u<<1,
+ NF_CHANGE_FIREWALL=1u<<2, NF_CHANGE_DHCP=1u<<3,
+ NF_CHANGE_OPENNDS=1u<<4, NF_CHANGE_ALL=(1u<<5)-1u
+};
+int nf_live_change_scope(int active,int candidate,unsigned *mask);
+int nf_live_pending_scope(int journal,unsigned *mask);
+/* Exact prior/live equality while a valid pending marker still exists. */
+int nf_live_prior_matches(int journal,int active);
+int nf_live_next_matches(int journal,int active);
+/* Review-only owned confirmation. Health failure or revoked session leaves
+ * pending for independent recovery; expired deadline or exact-byte mismatch
+ * invokes the explicit guarded recovery handler. No audit acknowledgement.
+ * Decision must check current authenticated session and monotonic deadline.
+ * Caller holds journal lock and establishes continuous containment. */
+int nf_live_confirm_owned_review(int journal,int active,int64_t now,const char *id,const char *owner,nf_decision_fn decision,void *decision_ctx,nf_reload_fn healthy,void *health_ctx,nf_reload_fn recover,void *recover_ctx);
 /* Initial native reload scope is firewall only. */
 int nf_live_firewall_only(int active,int candidate);
 int nf_live_firewall_recovery_scope(int journal);

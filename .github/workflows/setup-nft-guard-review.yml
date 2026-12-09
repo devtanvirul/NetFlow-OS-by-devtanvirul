@@ -1,0 +1,29 @@
+name: NetFlow nft guard inventory review
+on:
+  push:
+    branches: [setup-nft-guard-review]
+    paths:
+      - 'qa-review/nft_guard_review.*'
+      - 'qa-review/review_json_keys.h'
+      - 'qa-review/service_inventory_review.c'
+      - 'tests/native-openwrt/nft_guard_readback.py'
+      - '.github/workflows/setup-nft-guard-review.yml'
+permissions:
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev nftables
+      - name: Verify native JSON and shared parser regression
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/nft_guard_review.c -ljson-c -o "$RUNNER_TEMP/guard.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Iqa-review tests/test_service_inventory_review.c qa-review/service_inventory_review.c -ljson-c -o "$RUNNER_TEMP/inventory"
+          "$RUNNER_TEMP/inventory"
+          sudo unshare --net -- python3 tests/native-openwrt/nft_guard_readback.py "$RUNNER_TEMP/guard.so"

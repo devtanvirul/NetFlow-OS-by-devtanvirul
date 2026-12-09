@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# LAB ONLY: whole forwarding quarantine; not packaged or activated.
+# Does not cover hardware/software offload or router-local input/output.
+# One atomic transaction. No guard-open action.
+destroy table inet nf_topology_guard
+add table inet nf_topology_guard
+add chain inet nf_topology_guard forward { type filter hook forward priority -30; policy drop; }
+destroy table bridge nf_topology_guard_l2
+add table bridge nf_topology_guard_l2
+add chain bridge nf_topology_guard_l2 forward { type filter hook forward priority -30; policy drop; }

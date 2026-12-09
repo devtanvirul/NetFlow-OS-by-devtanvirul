@@ -1,0 +1,33 @@
+name: NetFlow native process generation review
+on:
+  push:
+    branches: [setup-service-generation-review]
+    paths:
+      - 'qa-review/dhcp_identity.*'
+      - 'qa-review/nds_lifecycle_review.*'
+      - 'qa-review/unified_health_review.*'
+      - 'tests/test_nds_lifecycle_review.c'
+      - 'tests/test_unified_health_review.c'
+      - 'tests/native-openwrt/dhcp_identity.py'
+      - '.github/workflows/setup-service-generation-review.yml'
+permissions:
+  contents: read
+jobs:
+  generation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only daemon fixture
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base
+      - name: Verify generation and affected lifecycle composition
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/dhcp_identity.c -o "$RUNNER_TEMP/identity.so"
+          sudo unshare --net -- python3 tests/native-openwrt/dhcp_identity.py "$RUNNER_TEMP/identity.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_nds_lifecycle_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/lifecycle"
+          "$RUNNER_TEMP/lifecycle"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

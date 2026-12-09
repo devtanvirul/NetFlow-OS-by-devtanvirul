@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "fw4_policy_review.h"
+#include "review_json_keys.h"
+#include <string.h>
+static int eq(json_object *o,const char *k,const char *v){
+ json_object *x=NULL;
+ return json_object_object_get_ex(o,k,&x)&&json_object_is_type(x,json_type_string)&&
+  (size_t)json_object_get_string_len(x)==strlen(v)&&!strcmp(json_object_get_string(x),v);
+}
+static int num(json_object *o,const char *k,int v){
+ json_object *x=NULL;
+ return json_object_object_get_ex(o,k,&x)&&json_object_is_type(x,json_type_int)&&json_object_get_int64(x)==v;
+}
+static int allowed(json_object *o,const char *const *names,size_t n){
+ json_object_object_foreach(o,k,v){
+  (void)v;size_t i=0;for(;i<n;i++)if(!strcmp(k,names[i]))break;
+  if(i==n)return 0;
+ }
+ return 1;
+}
+static int same_expr(json_object *rule,const char *want){
+ json_object *expr=NULL,*expected=NULL;
+ if(!json_object_object_get_ex(rule,"expr",&expr)||!json_object_is_type(expr,json_type_array))return 0;
+ expected=json_tokener_parse(want);
+ int ok=expected&&json_object_equal(expr,expected);
+ if(expected)json_object_put(expected);
+ return ok;
+}
+#define M(IF,OP,VAL) "{\"match\":{\"op\":\"" OP "\",\"left\":{\"meta\":{\"key\":\"" IF "\"}},\"right\":\"" VAL "\"}}"
+#define PORT(P) "{\"match\":{\"op\":\"==\",\"left\":{\"payload\":{\"protocol\":\"tcp\",\"field\":\"dport\"}},\"right\":" P "}}"
+#define IP(F,VAL) "{\"match\":{\"op\":\"!=\",\"left\":{\"payload\":{\"protocol\":\"ip\",\"field\":\"" F "\"}},\"right\":" VAL "}}"
+#define DROP "{\"drop\":null}"
+#define PREFIX(A) "{\"prefix\":{\"addr\":\"" A "\",\"len\":24}}"
+static const char *const input[]={
+ "[" M("iifname","!=","br-lan") "," PORT("443") "," DROP "]",
+ "[" M("iifname","==","br-lan") "," M("nfproto","==","ipv6") "," PORT("443") "," DROP "]",
+ "[" M("iifname","==","br-lan") "," IP("daddr","\"192.168.1.1\"") "," PORT("443") "," DROP "]",
+ "[" M("iifname","==","br-lan") "," IP("saddr",PREFIX("192.168.1.0")) "," PORT("443") "," DROP "]",
+ "[" M("iifname","!=","br-subscriber") "," PORT("8080") "," DROP "]",
+ "[" M("iifname","==","br-subscriber") "," M("nfproto","==","ipv6") "," PORT("8080") "," DROP "]",
+ "[" M("iifname","==","br-subscriber") "," IP("daddr","\"10.77.30.1\"") "," PORT("8080") "," DROP "]",
+ "[" M("iifname","==","br-subscriber") "," IP("saddr",PREFIX("10.77.30.0")) "," PORT("8080") "," DROP "]"
+};
+static const char *const forward[]={
+ "[" M("iifname","==","br-subscriber") "," M("iifname","!=","@nf_alive") "," DROP "]",
+ "[" M("oifname","==","br-subscriber") "," M("oifname","!=","@nf_alive") "," DROP "]"
+};
+static int heartbeat(json_object *o){
+ const char *const names[]={"family","table","name","handle","type","flags","elem"};
+ json_object *flags=NULL,*elem=NULL,*flag=NULL;
+ if(!allowed(o,names,7)||!eq(o,"type","ifname")||
+    !json_object_object_get_ex(o,"flags",&flags)||!json_object_is_type(flags,json_type_array)||
+    json_object_array_length(flags)!=1)return 0;
+ flag=json_object_array_get_idx(flags,0);
+ if(!json_object_is_type(flag,json_type_string)||strcmp(json_object_get_string(flag),"timeout")||
+    json_object_get_string_len(flag)!=7)return 0;
+ return !json_object_object_get_ex(o,"elem",&elem)||
+  (json_object_is_type(elem,json_type_array)&&json_object_array_length(elem)==0);
+}
+int nf_fw4_policy_parse(const char *text,size_t len){
+ if(!text||!len||len>262144||memchr(text,0,len))return 0;
+ size_t lex=0,parsed=0;
+ if(!lexical_keys(text,len,&lex))return 0;
+ struct json_tokener *tok=json_tokener_new_ex(16);
+ if(!tok)return 0;
+ json_tokener_set_flags(tok,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
+ json_object *root=json_tokener_parse_ex(tok,text,(int)len),*rows=NULL;
+ unsigned meta=0,table=0,set=0,chains=0,ni=0,nf=0;int ok=0;
+ if(!root||json_tokener_get_error(tok)!=json_tokener_success||json_tokener_get_parse_end(tok)!=len||
+    !json_object_is_type(root,json_type_object)||json_object_object_length(root)!=1||
+    !tree_keys(root,0,&parsed)||parsed!=lex||
+    !json_object_object_get_ex(root,"nftables",&rows)||!json_object_is_type(rows,json_type_array))goto done;
+ for(size_t i=0;i<json_object_array_length(rows);i++){
+  json_object *row=json_object_array_get_idx(rows,i);
+  if(!json_object_is_type(row,json_type_object)||json_object_object_length(row)!=1)goto done;
+  json_object_object_foreach(row,kind,o){
+   if(!json_object_is_type(o,json_type_object))goto done;
+   if(!strcmp(kind,"metainfo")){if(i||meta++||!num(o,"json_schema_version",1))goto done;continue;}
+   if(!strcmp(kind,"flowtable"))goto done;
+   if(!strcmp(kind,"table")&&eq(o,"family","inet")&&eq(o,"name","fw4")){
+    const char *const names[]={"family","name","handle"};
+    if(table++||!allowed(o,names,3))goto done;
+    continue;
+   }
+   if(!eq(o,"family","inet")||!eq(o,"table","fw4"))continue;
+   if(eq(o,"name","nf_alive")){
+    if(strcmp(kind,"set")||set++||!heartbeat(o))goto done;
+    continue;
+   }
+   if(!strcmp(kind,"chain")){
+    unsigned bit=eq(o,"name","input")?1: eq(o,"name","forward")?2:0;
+    if(bit){
+     const char *const names[]={"family","table","name","handle","type","hook","prio","policy"};
+     if((chains&bit)||!allowed(o,names,8)||!eq(o,"type","filter")||
+        !eq(o,"hook",bit==1?"input":"forward")||!num(o,"prio",0)||
+        (!eq(o,"policy","accept")&&!eq(o,"policy","drop")))goto done;
+     chains|=bit;
+    }
+   }else if(!strcmp(kind,"rule")){
+    const char *const names[]={"family","table","chain","handle","expr","comment"};
+    if(eq(o,"chain","input")&&ni<8){
+     if(!(chains&1)||!allowed(o,names,6)||!same_expr(o,input[ni++]))goto done;
+    }else if(eq(o,"chain","forward")&&nf<2){
+     if(!(chains&2)||!allowed(o,names,6)||!same_expr(o,forward[nf++]))goto done;
+    }
+   }
+  }
+ }
+ ok=meta==1&&table==1&&set==1&&chains==3&&ni==8&&nf==2;
+ done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
+}

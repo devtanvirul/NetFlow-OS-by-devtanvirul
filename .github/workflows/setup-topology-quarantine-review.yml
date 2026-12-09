@@ -1,0 +1,25 @@
+name: NetFlow topology quarantine lab
+on:
+  push:
+    branches: [setup-topology-quarantine-review]
+    paths:
+      - 'qa-review/topology-quarantine.nft'
+      - 'tests/native-openwrt/topology_quarantine.sh'
+      - '.github/workflows/setup-topology-quarantine-review.yml'
+permissions:
+  contents: read
+jobs:
+  quarantine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Real isolated forwarding quarantine
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nftables iproute2 iputils-ping util-linux python3
+          sh -n tests/native-openwrt/topology_quarantine.sh
+          sudo sh tests/native-openwrt/topology_quarantine.sh

@@ -1,0 +1,725 @@
+{
+  "schema": 1,
+  "ancestor": "4fcd9259f816e84ba51948bd666ce8d4d617fed2",
+  "batch2": "ffff0fcd8a5986d5d4b06f71292caf8ee37b3f21",
+  "batch3": "e6f641e0c4a0064add8d3acc4c14a8ffa91cc9ad",
+  "selected": [
+    {
+      "path": ".github/workflows/native-openwrt.yml",
+      "mode": "100644",
+      "blob": "36b76ff5c41613e9931380c10129c98a170e1565",
+      "source": "batch3"
+    },
+    {
+      "path": ".github/workflows/openwrt-sdk.yml",
+      "mode": "100644",
+      "blob": "feff61b544809da9bb0adde2d1fbab2edec7559f",
+      "source": "batch3"
+    },
+    {
+      "path": ".github/workflows/setup-batch1-service-review.yml",
+      "mode": "100644",
+      "blob": "f31aa2979fd9ba46215d94601be5db471bcb6790",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-batch2-network-review.yml",
+      "mode": "100644",
+      "blob": "96872490bd2483ec2f5128f592cabdd616b66ea3",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-batch3-boot-review.yml",
+      "mode": "100644",
+      "blob": "66a5dfd7564a4c48f6aea7585586e4893acca66e",
+      "source": "batch3"
+    },
+    {
+      "path": ".github/workflows/setup-bridge-membership-review.yml",
+      "mode": "100644",
+      "blob": "04c9dd91b54894b7abbd44de71e30a645f38b830",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-dhcp-bindings-review.yml",
+      "mode": "100644",
+      "blob": "70d5ed5224001dc28781cfa2f5e96eb3b6de5f1c",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-dhcp-identity-review.yml",
+      "mode": "100644",
+      "blob": "aa39c925d31bd60c3d89a24bc89c89687bca461d",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-dhcp-ownership-review.yml",
+      "mode": "100644",
+      "blob": "4ae615ea542cdb1e79000942d80f9fcabd8f99e0",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-downstream-protocol-review.yml",
+      "mode": "100644",
+      "blob": "a4b2148a8028317b3e2e9dad9f0ae73e1fc956ab",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-fw4-health-review.yml",
+      "mode": "100644",
+      "blob": "77efab5e34038aa1bdfc3cbae262d2ed5aecacd8",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-fw4-policy-review.yml",
+      "mode": "100644",
+      "blob": "b5baf52da1fbda5b7ae633b5dbf88997ce8a2260",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-native-readback-review.yml",
+      "mode": "100644",
+      "blob": "ba21d0ce63d74815a7959278c06061a72e907641",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-nds-absence-review.yml",
+      "mode": "100644",
+      "blob": "c7574578fbe977adca56d451eeea55ae28bdfa8e",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-nds-config-review.yml",
+      "mode": "100644",
+      "blob": "cd5ef71801de0512fcfa474fa95310d6e68c71cf",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-nds-lifecycle-review.yml",
+      "mode": "100644",
+      "blob": "34cd2c114454b9433c29b18f3f502dbb5771d10f",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-netifd-status-review.yml",
+      "mode": "100644",
+      "blob": "a44280748beb00dea67bec202f7b9512a5f6f73b",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-nft-guard-review.yml",
+      "mode": "100644",
+      "blob": "33818527ad9ac17bcff32b934f57a10e50b2dc18",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-policy-rule-review.yml",
+      "mode": "100644",
+      "blob": "358a9c31ddb99a460bfe1c6d3d254577ee6023be",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-service-exec-review.yml",
+      "mode": "100644",
+      "blob": "eff95de7bf88fb72a5b4774bc843d18f087f297d",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-service-generation-review.yml",
+      "mode": "100644",
+      "blob": "e4e189f648278c2f20a59bf6b57c3981f838c708",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-service-inventory-review.yml",
+      "mode": "100644",
+      "blob": "6456e58c9633026f7aadd33d803cf4cc60354599",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-audit-review.yml",
+      "mode": "100644",
+      "blob": "06646fa3e4d05b78d9a220d24eaabe6040de4b89",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-confirm-review.yml",
+      "mode": "100644",
+      "blob": "758d56f6602868a3048ea2df335ec046b7b73651",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-quarantine-review.yml",
+      "mode": "100644",
+      "blob": "168090354549bc0a7f263ad2dee5b4548ccaf63b",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-recovery-review.yml",
+      "mode": "100644",
+      "blob": "519259a6ad291bd093a922d948f9e01a2aa7ba2b",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-reload-review.yml",
+      "mode": "100644",
+      "blob": "989f2d45826e9fa94afac6bb283491209e624ee4",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-topology-transaction-review.yml",
+      "mode": "100644",
+      "blob": "684dbed4471f86edb210c37f9d11cc0a57c77fa0",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-unified-health-review.yml",
+      "mode": "100644",
+      "blob": "e5ace424245829a32557e9198fdae8596c041440",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-web-listener-review.yml",
+      "mode": "100644",
+      "blob": "1a387b0175e3b0e8892014c747aa83d977d4ccaa",
+      "source": "batch2"
+    },
+    {
+      "path": ".github/workflows/setup-wired-readiness-review.yml",
+      "mode": "100644",
+      "blob": "cf6d810c3fc3fc4b7f35b8898fa825b8f40ed3f0",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/BATCH2_NETWORK_PROFILE.md",
+      "mode": "100644",
+      "blob": "61fce5ce52d96da12edfbdbe845d31dafce52eb1",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/BATCH3_BOOT_DECISION.md",
+      "mode": "100644",
+      "blob": "d7eed11eddf9d71ef87a2ded3e127c95d9f3fa53",
+      "source": "batch3"
+    },
+    {
+      "path": "qa-review/READINESS_CHECKPOINT.md",
+      "mode": "100644",
+      "blob": "8677a2b129702133c1cf845dae308b7b20c7952d",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/dhcp_dns_observe.c",
+      "mode": "100644",
+      "blob": "c4433fda4bf231ad65517019796aae3c27eaba56",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/dhcp_dns_observe.h",
+      "mode": "100644",
+      "blob": "80aa1007b4d1278150c16bdc9cb6a6a937c39583",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/dhcp_identity.c",
+      "mode": "100644",
+      "blob": "f8084fcb63593bbd2d5ca89e8c0e0f19839fbe97",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/dhcp_identity.h",
+      "mode": "100644",
+      "blob": "87cee0615c329e43389ebaa528676d2b6207f03c",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/fw4_policy_review.c",
+      "mode": "100644",
+      "blob": "4218c6a18f9d4cb19745e7fe1467fae1cefd0668",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/fw4_policy_review.h",
+      "mode": "100644",
+      "blob": "583dc23a0ae6dc41a58b74a2130dbd54063d1510",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/native_readback_review.c",
+      "mode": "100644",
+      "blob": "692898f3f275137626a11b07e4a7905204ddde73",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/native_readback_review.h",
+      "mode": "100644",
+      "blob": "89cdb6ec1b511891e7ed925ec320b0414c3776ef",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_absence_review.c",
+      "mode": "100644",
+      "blob": "52e62d82ef023f957f9ba13db197612250b93dad",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_absence_review.h",
+      "mode": "100644",
+      "blob": "8f3b002fd6c99906e8bb98cf1f0e848e7ec8e695",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_config_review.c",
+      "mode": "100644",
+      "blob": "3164044316ea9323307246d3d450a1164cdfa9ef",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_config_review.h",
+      "mode": "100644",
+      "blob": "f79cd92db4d749201bde22f1668376fd1fa3c164",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_lifecycle_review.c",
+      "mode": "100644",
+      "blob": "ed410cf8d05a3d5ed212a55c5b71c9da02c3d618",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nds_lifecycle_review.h",
+      "mode": "100644",
+      "blob": "fc11f9b41dde61316d02ae35c54512773f896ac0",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/netifd_wan_review.c",
+      "mode": "100644",
+      "blob": "89eac95c2df42888aaf6bb604ff396e2ab063747",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/netifd_wan_review.h",
+      "mode": "100644",
+      "blob": "79375c58dca7b55f5a51b4a161b73d85eb9b4255",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/network_policy_review.c",
+      "mode": "100644",
+      "blob": "8899a8c697c458b93e293f25f85e46cbd7e914ee",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/network_policy_review.h",
+      "mode": "100644",
+      "blob": "5ddb6f871757413dca7e703f81120aae6e383047",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nft_guard_review.c",
+      "mode": "100644",
+      "blob": "a9969d3bf8a55224061bac24eec18224b2d0ab8f",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/nft_guard_review.h",
+      "mode": "100644",
+      "blob": "d9de8378a5a7cf8041db699102432869cebd8ba4",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/review_json_keys.h",
+      "mode": "100644",
+      "blob": "72ee5d3ef8545d24c768d94d878f91d4f335bcc4",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/service_inventory_review.c",
+      "mode": "100644",
+      "blob": "37c681b77c30fbea0601bcfe3783661a84f78b38",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/service_inventory_review.h",
+      "mode": "100644",
+      "blob": "8e72de23ab58a5aaceff03810a36e64fb48c0e13",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/topology-quarantine.nft",
+      "mode": "100644",
+      "blob": "797cc72a3615ac5e2333051d5c2ec5b3cde229b5",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/topology_confirm_review.h",
+      "mode": "100644",
+      "blob": "f229db75dfc872b50e6ca739d94784142fc00896",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/topology_service_exec.c",
+      "mode": "100644",
+      "blob": "04cf3c17905b612d42bc5f46ff75efb4bec4dad5",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/topology_service_exec.h",
+      "mode": "100644",
+      "blob": "7bc9f2a2248c207b0f4b92d4536964790082647b",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/topology_transaction_review.h",
+      "mode": "100644",
+      "blob": "6f7d37e22e39867f7250da10c41cc135f721d75e",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/unified_health_review.c",
+      "mode": "100644",
+      "blob": "7d327d7915420fd623fd7f53a5542121dd5b51df",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/unified_health_review.h",
+      "mode": "100644",
+      "blob": "cbb3cee6320675dbb728930a37d29cbd808beeef",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/web_listener_observe.c",
+      "mode": "100644",
+      "blob": "c54d6b85a76a7ba68f303f7ccf9f493501c71c73",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/web_listener_observe.h",
+      "mode": "100644",
+      "blob": "531f93d28dcfcf4b4f9ce642870fa8005b4d403b",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/web_service_review.c",
+      "mode": "100644",
+      "blob": "fd7c43269dfe84bdfea369d4e2ee0b1c9ee088a9",
+      "source": "batch2"
+    },
+    {
+      "path": "qa-review/web_service_review.h",
+      "mode": "100644",
+      "blob": "5cfe930bdba9ff1424d1aeb01db070d3aebd1fa7",
+      "source": "batch2"
+    },
+    {
+      "path": "scripts/build_openwrt.sh",
+      "mode": "100644",
+      "blob": "847228d5216c906da9552b7116619afb90229330",
+      "source": "batch3"
+    },
+    {
+      "path": "scripts/fetch_imagebuilder.sh",
+      "mode": "100644",
+      "blob": "a0cc7a991e5f12370c40525e5d0ca6b1de061325",
+      "source": "batch3"
+    },
+    {
+      "path": "src/config_journal.c",
+      "mode": "100644",
+      "blob": "30ba8af685d177e4e39b9d1240fde87749c75b8d",
+      "source": "batch2"
+    },
+    {
+      "path": "src/config_journal.h",
+      "mode": "100644",
+      "blob": "9e78a8aa4b78a3a048deb08eac3a1974b3548f03",
+      "source": "batch2"
+    },
+    {
+      "path": "src/receipt_audit.h",
+      "mode": "100644",
+      "blob": "98414b3b0039752cf48fe1ac7dee62e1fba52721",
+      "source": "batch2"
+    },
+    {
+      "path": "src/topology_recovery.h",
+      "mode": "100644",
+      "blob": "70795c5310c477d2f0121ce1463dca69ed0e6389",
+      "source": "batch2"
+    },
+    {
+      "path": "src/topology_reload.h",
+      "mode": "100644",
+      "blob": "1cda4b1352a6ba90df910e3562175e49fe61a16d",
+      "source": "batch2"
+    },
+    {
+      "path": "src/tx_watchdog.c",
+      "mode": "100644",
+      "blob": "3da1f78e96f1992aea4806d2b974452fb2d6ceb0",
+      "source": "batch2"
+    },
+    {
+      "path": "src/uplink_observation.c",
+      "mode": "100644",
+      "blob": "54ce70ad049338812c21a8f083362156587067c1",
+      "source": "batch2"
+    },
+    {
+      "path": "src/uplink_observation.h",
+      "mode": "100644",
+      "blob": "46ed3378a1edc79e2012dec1d1bd769d6e54593b",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/boot_deadline.py",
+      "mode": "100644",
+      "blob": "fb259307a31c9744e2f20ef8965e24e686504723",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/bridge_membership.py",
+      "mode": "100644",
+      "blob": "8c6f69de393653298adb9a66b71e2bce840bd3d1",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/build-stack-image.sh",
+      "mode": "100644",
+      "blob": "61c3b0a57cf71dd5745040684b95b3f9285c9a0f",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/dhcp_dns_bindings.py",
+      "mode": "100644",
+      "blob": "6ca9cdc19ababbf3aa8582aa7c9c49292a6f4651",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/dhcp_identity.py",
+      "mode": "100644",
+      "blob": "dde76124f9a1ed6ae174a6eb255eef6ed54a3aba",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/dhcp_socket_ownership.py",
+      "mode": "100644",
+      "blob": "6ffa73f262ef6e75eac60cd4947781cb4872626d",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/downstream_plan.c",
+      "mode": "100644",
+      "blob": "00b6628d4f38b49e3c4b346d0b2d8ea0e0ca0329",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/downstream_protocol.py",
+      "mode": "100644",
+      "blob": "fa55e09874db2a4b4b23cc61c52814ec3cad59a3",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/fw4_health_readback.py",
+      "mode": "100644",
+      "blob": "d75e323ed9d006d1cf5a002362e3c83a347f1730",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/fw4_policy_readback.py",
+      "mode": "100644",
+      "blob": "f0c6f1d824f52f371b7b133afb3217b68d2d4181",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/nds_absence.py",
+      "mode": "100644",
+      "blob": "cfd31cc81d194f91906737820a63d788ed0b58d5",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/nds_config_readiness.py",
+      "mode": "100644",
+      "blob": "495a18213b740c49b82076c18476f4a11a6ec61a",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/network_policy.py",
+      "mode": "100644",
+      "blob": "a03768d6ff1d46e677940090019dca75bd613fcb",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/nft_guard_readback.py",
+      "mode": "100644",
+      "blob": "a7f1c807f5a727a2877cd184683675184ec80169",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/safe_lab_output.py",
+      "mode": "100644",
+      "blob": "5589bea72a968e67b8216a2924252c09a41363db",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/stack-guest.sh",
+      "mode": "100644",
+      "blob": "f42c876929805e411a531475f124636dbf10dc46",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/stack-opennds.init",
+      "mode": "100644",
+      "blob": "a65bc8eda8162c6b3a2acdb88e9b59fe378e6682",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/topology_quarantine.sh",
+      "mode": "100644",
+      "blob": "2ba57d97d675165bdf0ce02afbcf95164e60b264",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/uplink_observation_edges.py",
+      "mode": "100644",
+      "blob": "1a217aea10f96b6c594f8c4daaef4d040987344d",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/vm.py",
+      "mode": "100644",
+      "blob": "b7bc41a6b566eb150f3e8b962b6649f53d26325b",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/vm_diagnostics.py",
+      "mode": "100644",
+      "blob": "c856a1032399e23ed55b1b30fac1e7974a33b077",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/native-openwrt/web_listener_observe.py",
+      "mode": "100644",
+      "blob": "6a1f038493318d2205ccaf1ebce427fbff736e29",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/web_service_security.py",
+      "mode": "100644",
+      "blob": "ba7b1612a198dad6392db35240d38969d36d5a85",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/native-openwrt/wired_readiness.py",
+      "mode": "100644",
+      "blob": "333eb24feccd14d21bff5b32712315bf984dcd92",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_boot_deadline.py",
+      "mode": "100644",
+      "blob": "8aa297a135303e818191f37de0736cce1dd8bed9",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/test_imagebuilder_download.py",
+      "mode": "100644",
+      "blob": "ccb4069c316c9f4a4cb97034e6b7d9b9b9e2ca37",
+      "source": "batch3"
+    },
+    {
+      "path": "tests/test_native_readback_review.c",
+      "mode": "100644",
+      "blob": "27b77e60f97762dec40200a8d518272a1de5e40a",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_nds_lifecycle_review.c",
+      "mode": "100644",
+      "blob": "460c5cf9046350f8313c2c49d31a00a399c43b6f",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_netifd_wan_review.c",
+      "mode": "100644",
+      "blob": "15f9209dc3ed17387076a4b9a99cef1373e5ed6c",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_network_policy_review.c",
+      "mode": "100644",
+      "blob": "60e8dd888d95034fb359785e71bd23637c2b43ca",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_receipt_audit.c",
+      "mode": "100644",
+      "blob": "0e8270f2f093fe4304c60fb835af81ff96fe92a1",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_service_inventory_review.c",
+      "mode": "100644",
+      "blob": "0b34c51009d9b13afed05d0f05d80060ee72805e",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_topology_confirm_review.c",
+      "mode": "100644",
+      "blob": "80074d53d4b457218f65602f8931b23492b0c78a",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_topology_recovery.c",
+      "mode": "100644",
+      "blob": "88d1a2554074aadc1a66f319265f61652cafb33d",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_topology_reload.c",
+      "mode": "100644",
+      "blob": "374282acc133e59a3a12ee99ac9bbb8c17cc34ee",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_topology_service_exec.c",
+      "mode": "100644",
+      "blob": "c88d1679b8f88c0d3897ac8582192e63eed7e97b",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_topology_transaction_review.c",
+      "mode": "100644",
+      "blob": "a8dda10b1a0b8f22f140eaa9d37f40f1c6671624",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_unified_health_review.c",
+      "mode": "100644",
+      "blob": "ecfe733aa4831c02edb127760b64a36b19dc31a2",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_uplink_observation_edges.c",
+      "mode": "100644",
+      "blob": "8faec730da0c3ab5e6213e05899e82782956682a",
+      "source": "batch2"
+    },
+    {
+      "path": "tests/test_web_service_review.c",
+      "mode": "100644",
+      "blob": "cc7c949e9bc6a9574ea03c26845736d879fd9692",
+      "source": "batch2"
+    }
+  ],
+  "archived": [
+    "CHANGELOG.md",
+    "HANDOVER.md",
+    "KNOWN_ISSUES.md",
+    "NEXT_TASK.md",
+    "PROGRESS.md",
+    "TESTING.md",
+    "VERIFIED_TESTS.md"
+  ]
+}

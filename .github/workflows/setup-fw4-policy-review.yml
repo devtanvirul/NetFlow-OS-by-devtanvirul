@@ -1,0 +1,25 @@
+name: NetFlow fw4 policy readback review
+on:
+  push:
+    branches: [setup-fw4-policy-review]
+    paths:
+      - 'qa-review/fw4_policy_review.*'
+      - 'tests/native-openwrt/fw4_policy_readback.py'
+      - '.github/workflows/setup-fw4-policy-review.yml'
+permissions:
+  contents: read
+jobs:
+  policy-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install host-only test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libjson-c-dev nftables
+      - name: Verify real approved include readback
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/fw4_policy_review.c -ljson-c -o "$RUNNER_TEMP/fw4.so"
+          sudo unshare --net -- python3 tests/native-openwrt/fw4_policy_readback.py "$RUNNER_TEMP/fw4.so"

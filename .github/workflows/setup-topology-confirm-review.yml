@@ -1,0 +1,27 @@
+name: NetFlow topology confirmation review
+on:
+  push:
+    branches: [setup-topology-confirm-review]
+    paths:
+      - 'src/config_journal.c'
+      - 'src/config_journal.h'
+      - 'qa-review/topology_confirm_review.h'
+      - 'tests/test_topology_confirm_review.c'
+      - '.github/workflows/setup-topology-confirm-review.yml'
+permissions:
+  contents: read
+jobs:
+  confirmation-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict isolated confirmation and journal regression
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_topology_confirm_review.c src/config_journal.c -o "$RUNNER_TEMP/confirm"
+          "$RUNNER_TEMP/confirm"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc tests/test_live_journal.c src/config_journal.c -o "$RUNNER_TEMP/journal"
+          "$RUNNER_TEMP/journal"

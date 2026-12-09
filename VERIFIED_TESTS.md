@@ -1,3 +1,12 @@
+## Batch 4 — consolidated preparation checkpoint (2026-12-09)
+
+- Batch 1 exact 5d125572380406b1ae4f706e05a505bcd1a4cd4b run 48265872370/job 148171033211 SUCCESS; Batch 2 exact ffff0fcd8a5986d5d4b06f71292caf8ee37b3f21 run 48266596946/job 148173486832 SUCCESS; Batch 3 exact e6f641e0c4a0064add8d3acc4c14a8ffa91cc9ad run 48267850877/job 148177737894 SUCCESS. Host/offline evidence only.
+- Reconciliation selects exact nonconflicting blobs against common ancestor 4fcd9259f816e84ba51948bd666ce8d4d617fed2. Both original document versions are preserved byte-for-byte under qa-review/history/batch2 and batch3. See [Batch 4 readiness](qa-review/BATCH4_BUILD_READINESS.md) and [source provenance](qa-review/BATCH4_SOURCE_MANIFEST.json).
+- SDK staging header omission corrected; host staged-source compilation/allowlist and provenance check pending on new exact source. No firmware/SDK/ImageBuilder/QEMU execution authorized. Review-only health stack is not packaged or activated. No main merge or PR-triggered build.
+- Next check exact preparation CI and fix only proven preparation defects. Warm reboot root cause unresolved (48238366636); full native provider, IPv6 policy, actual physical Cudy WR3000S V1, restricted QA retention and separate build approval remain blocked. No final BIN, release, flash or production access. Preserve all release gates.
+
+---
+
 ## Pinned archive transport recovery candidate — 2026-12-08
 
 - MAC PR #15 exact e22a70be58ad9b76e6fe05c9cec07840817a0c66 host and nft run 48106819684 both SUCCESS (123 Python, 11 UI, real kernel tests); native browser still unverified. PR #16 exact 81a6146d8c0d89cf695eefbe558f7249e3a3abe4 host/network 48113304577 SUCCESS, native integrated 48113304414 failed before SDK extraction: curl 28 twice and HTTP/2 error 92, so no new startup diagnostic. Main ARM64 SDK run 48105181389 failed before ImageBuilder verification, 113987201 bytes remaining after five progressing attempts; no BIN. Previously verified stock warm reboot remains distinct from integrated reboot.

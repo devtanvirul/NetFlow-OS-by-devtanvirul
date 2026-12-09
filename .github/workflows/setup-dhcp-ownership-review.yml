@@ -1,0 +1,27 @@
+name: NetFlow DHCP socket ownership review
+on:
+  push:
+    branches: [setup-dhcp-ownership-review]
+    paths:
+      - 'qa-review/dhcp_dns_observe.*'
+      - 'qa-review/unified_health_review.*'
+      - 'tests/test_unified_health_review.c'
+      - 'tests/native-openwrt/dhcp_socket_ownership.py'
+      - '.github/workflows/setup-dhcp-ownership-review.yml'
+permissions:
+  contents: read
+jobs:
+  ownership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify real socket ownership and affected health composition
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/dhcp_dns_observe.c -o "$RUNNER_TEMP/dhcp.so"
+          sudo unshare --net -- python3 tests/native-openwrt/dhcp_socket_ownership.py "$RUNNER_TEMP/dhcp.so"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review tests/test_unified_health_review.c qa-review/unified_health_review.c qa-review/nds_lifecycle_review.c -o "$RUNNER_TEMP/health"
+          "$RUNNER_TEMP/health"

@@ -1,0 +1,24 @@
+name: NetFlow web listener observation review
+on:
+  push:
+    branches: [setup-web-listener-review]
+    paths:
+      - 'qa-review/web_listener_observe.c'
+      - 'qa-review/web_listener_observe.h'
+      - 'tests/native-openwrt/web_listener_observe.py'
+      - '.github/workflows/setup-web-listener-review.yml'
+permissions:
+  contents: read
+jobs:
+  web-observation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict read-only kernel listener observation
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Isrc -Iqa-review qa-review/web_listener_observe.c -o "$RUNNER_TEMP/web-observe.so"
+          sudo unshare --net -- python3 tests/native-openwrt/web_listener_observe.py "$RUNNER_TEMP/web-observe.so"

@@ -1,0 +1,25 @@
+name: NetFlow service executor review
+on:
+  push:
+    branches: [setup-service-exec-review]
+    paths:
+      - 'qa-review/topology_service_exec.c'
+      - 'qa-review/topology_service_exec.h'
+      - 'tests/test_topology_service_exec.c'
+      - '.github/workflows/setup-service-exec-review.yml'
+permissions:
+  contents: read
+jobs:
+  service-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Strict review-only build and fake service command checks
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review -DNF_TOPOLOGY_EXEC_REVIEW -c qa-review/topology_service_exec.c -o "$RUNNER_TEMP/native-review.o"
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -Isrc -Iqa-review -DNF_TOPOLOGY_EXEC_REVIEW -DNF_TOPOLOGY_EXEC_FIXTURE tests/test_topology_service_exec.c qa-review/topology_service_exec.c -o "$RUNNER_TEMP/service-review"
+          "$RUNNER_TEMP/service-review"

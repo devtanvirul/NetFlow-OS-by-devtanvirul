@@ -1,0 +1,26 @@
+name: NetFlow DHCP process identity review
+on:
+  push:
+    branches: [setup-dhcp-identity-review]
+    paths:
+      - 'qa-review/dhcp_identity.c'
+      - 'qa-review/dhcp_identity.h'
+      - 'tests/native-openwrt/dhcp_identity.py'
+      - '.github/workflows/setup-dhcp-identity-review.yml'
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install isolated lab daemon
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base
+      - name: Strict real daemon identity check
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Os -Wall -Wextra -Werror -pedantic -fPIC -shared -Iqa-review qa-review/dhcp_identity.c -o "$RUNNER_TEMP/identity.so"
+          sudo unshare --net -- python3 tests/native-openwrt/dhcp_identity.py "$RUNNER_TEMP/identity.so"
