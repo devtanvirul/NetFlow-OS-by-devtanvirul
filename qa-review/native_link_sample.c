@@ -89,7 +89,7 @@ int nf_wireless_map_parse(const char *data,size_t len,nf_uplink mode,int guest,n
  *out=map;ok=1;
  done:if(root)json_object_put(root);json_tokener_free(tok);return ok;
 }
-static int link(const char *name,int ppp,int radio,int64_t end,unsigned *index){
+static int sample_link(const char *name,int ppp,int radio,int64_t end,unsigned *index){
  if(!before(end)||(!ppp&&!name_ok(name)))return 0;
  int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);if(fd<0)return 0;
  struct ifreq q={0};strcpy(q.ifr_name,name);
@@ -112,8 +112,8 @@ int nf_wireless_links_sample(const nf_wireless_map *m,nf_uplink mode,int guest,i
  unsigned a[7]={0},b[7]={0},count=guest?6:4;
  for(unsigned pass=0;pass<2;pass++){
   unsigned *v=pass?b:a;
-  for(unsigned i=0;i<count;i++)if(!link(m->ap[i],0,1,end,&v[i]))return 0;
-  if(mode==NF_WISP_DHCP&&!link(m->station,0,1,end,&v[6]))return 0;
+  for(unsigned i=0;i<count;i++)if(!sample_link(m->ap[i],0,1,end,&v[i]))return 0;
+  if(mode==NF_WISP_DHCP&&!sample_link(m->station,0,1,end,&v[6]))return 0;
  }
  return !memcmp(a,b,sizeof a)&&before(end);
 }
@@ -165,6 +165,6 @@ static int session(unsigned char out[10],int64_t end){
 }
 int nf_pppoe_link_sample(int64_t end){
  unsigned a=0,b=0;unsigned char x[10],y[10];
- return link("pppoe-wan",1,0,end,&a)&&session(x,end)&&session(y,end)&&
-        link("pppoe-wan",1,0,end,&b)&&a==b&&!memcmp(x,y,sizeof x)&&before(end);
+ return sample_link("pppoe-wan",1,0,end,&a)&&session(x,end)&&session(y,end)&&
+        sample_link("pppoe-wan",1,0,end,&b)&&a==b&&!memcmp(x,y,sizeof x)&&before(end);
 }
