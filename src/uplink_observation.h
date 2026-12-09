@@ -2,6 +2,7 @@
 #ifndef NF_UPLINK_OBSERVATION_H
 #define NF_UPLINK_OBSERVATION_H
 #include "netconfig.h"
+#include <stdint.h>
 /* Candidate-only read-only Linux IPv4 main-table observation. Trusted caller
  * supplies interface name; not a request parameter. Requires a single
  * non-point-to-point global address and gateway default, two matching dumps,
