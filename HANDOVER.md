@@ -1,3 +1,12 @@
+## Private QA preparation checkpoint (21) — 2026-12-09
+
+- Verified diagnostic source remains 08e9ff72e190b6d7820820880b8f268d3314f456/tree 153f5e651d3aee20dee369feb8a683982fc4bc6c, run 48301982971/job 148296407917 SUCCESS. Public source visibility and exact checkpoint checked. No new source/CI/build.
+- Added qa-review/PRIVATE_QA_PREPARATION.md with proposed separate private QA repository, Actions initially disabled, restricted access, proposed 14-day retention, independent reviewer and exact source/controller/target authorization, no production data or public uploads. Reviewed historical private-candidate.yml.example at c66335b57cc33bf2b7ab0e6680cb2fb5e45e4ec6: cross-repository checkout, repeated new dispatch, missing hooks and ARM64 vs first x86 diagnostic scope require correction before any active workflow. No active workflow added.
+- GitHub official plan restriction: required reviewers for private repo not available on Free/Pro/Team. Must verify actual independent gate; keep Actions disabled if unavailable, no silent substitute. Connector lacks create-repository/settings operations. Proposed name NetFlow-OS-Private-QA, no repository provisioned/configured; owner must create or identify a separate private destination. Do not access original private repo.
+- Next: owner provides URL and confirms private access, disabled Actions, retention and protection plan; then verify metadata/configuration and prepare reviewed inert controller/hooks. Exact-source isolated diagnostic still separately unauthorized. Prior warm reboot failure, full native integration, spare device and final target qualification remain open. No firmware/SDK/ImageBuilder/QEMU, production contact, main merge or publication. Final BIN NOT QUALIFIED; flash_authorized=false.
+
+---
+
 ## Native qualification readiness checkpoint (20) — 2026-12-09
 
 - Exact verified source 08e9ff72e190b6d7820820880b8f268d3314f456, tree 153f5e651d3aee20dee369feb8a683982fc4bc6c, branch setup-native-recovery-release-correction. CI run 48301982971/job 148296407917 completed SUCCESS; logs reviewed: actual isolated nft guard script/readback, committed offload checks and durable SQLite release retry exactly one audit; real nonempty heartbeat and unsafe committed defaults prevent guard release; failed terminal release leaves both actual guards installed. Affected staged diagnostic and watchdog host compilation passed. Prior 48301610571 remains FAILURE, corrected fixture verified by successor.
