@@ -32,6 +32,7 @@ ALLOWED = frozenset(s.encode('ascii') for s in (
     'QMP diagnostic unavailable',
     'Boot phase: initial console', 'Boot phase: initial readiness',
     'Boot phase: transaction reboot console', 'Boot phase: transaction reboot identity',
+    'Boot phase: transaction reboot readiness', 'Boot phase: transaction reboot assertions',
     'Boot phase: stack reboot console', 'Boot phase: stack reboot readiness',
     'Serial stage: unavailable', 'Serial stage: no recognized marker',
     'Serial stage: bootloader menu', 'Serial stage: bootloader handoff',

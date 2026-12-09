@@ -131,9 +131,11 @@ with tempfile.TemporaryDirectory() as t:
             q.close()
             q=boot()
             console()
+        phase='transaction reboot readiness'
         command('for i in $(seq 1 45); do if ubus call system board >/dev/null 2>&1 && nft list table inet fw4 >/dev/null 2>&1; then break; fi; sleep 1; done; ubus call system board >/dev/null && nft list table inet fw4 >/dev/null && sleep 3')
         phase='transaction reboot identity'
         if boot_id()==first_boot:raise RuntimeError('guest kernel did not reboot')
+        phase='transaction reboot assertions'
         command('sh /root/netflow-lab.sh reboot-check')
         print('PASS: actual QEMU '+('warm reboot' if WARM else 'cold boot')+' preserved device identity and restored native web service',flush=True)
         if STACK:
